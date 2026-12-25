@@ -53,7 +53,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: half_spine_tall
   forceUniformScale: 0
 --- !u!1 &3113303827509381758

@@ -233,7 +233,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: black, blue, red, green, pink, cyan, orange
+    optionsString: black, blue, red, green, pink, cyan, orange, christmas
   id: teardrop_tube
   forceUniformScale: 1
 --- !u!1 &1867340377140003316

@@ -53,7 +53,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: rail_long
   forceUniformScale: 0
 --- !u!1 &3391605096409260343

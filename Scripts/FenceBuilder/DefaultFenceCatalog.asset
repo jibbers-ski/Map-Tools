@@ -1,0 +1,324 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 62293bc2722fbac43b968848e6ce1d24, type: 3}
+  m_Name: DefaultFenceCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::FenceCatalog
+  entries:
+  - displayName: MetalFence
+    type: 0
+    fenceScale: 1.3
+    panelHeightOffset: 0
+    pieces:
+    - prefab: {fileID: 6954058491863383500, guid: 2e182a7a8f3698f47b1c9c8893ae2782, type: 3}
+      width: 4.7
+      weight: 0.5
+      isDefault: 0
+    - prefab: {fileID: 7328327822463471049, guid: 19293cd32d3e38447b1a87e03095b8f5, type: 3}
+      width: 4.7
+      weight: 0.5
+      isDefault: 0
+    - prefab: {fileID: 801972308884355782, guid: 4cd8e52e73c9d7748bacf2a57411b9b7, type: 3}
+      width: 2.7
+      weight: 0.5
+      isDefault: 0
+    - prefab: {fileID: 6586688589928715021, guid: c5de753745d75a942a307b600e47cb6f, type: 3}
+      width: 2.7
+      weight: 2
+      isDefault: 0
+    - prefab: {fileID: 3804925549632789288, guid: f93be1182c367f84a8c24a1f963c86eb, type: 3}
+      width: 2.7
+      weight: 0.5
+      isDefault: 0
+    - prefab: {fileID: 6586688589928715021, guid: c5de753745d75a942a307b600e47cb6f, type: 3}
+      width: 2.7
+      weight: 0.5
+      isDefault: 0
+    - prefab: {fileID: 7919730966838516742, guid: eb77fa61fd5cc924586b6e652911f18a, type: 3}
+      width: 4.2
+      weight: 1
+      isDefault: 0
+    useDefaultPieceOnly: 0
+    segments:
+    - name: Straight
+      weight: 4
+      count: {x: 2, y: 4}
+      leanDeg: {x: 0, y: 0}
+      leanSide: 0
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0, y: 0}
+      returnToSpline: 0
+    - name: Lean L 10-17
+      weight: 1
+      count: {x: 1, y: 1}
+      leanDeg: {x: 10, y: 17}
+      leanSide: 0
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0, y: 0}
+      returnToSpline: 0
+    - name: Lean L 26
+      weight: 0.5
+      count: {x: 1, y: 1}
+      leanDeg: {x: 26, y: 26}
+      leanSide: 0
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0, y: 0}
+      returnToSpline: 0
+    - name: Lean R 17
+      weight: 0.5
+      count: {x: 1, y: 1}
+      leanDeg: {x: 17, y: 17}
+      leanSide: 1
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0, y: 0}
+      returnToSpline: 0
+    - name: Gap 25-50cm, Lean L 10-17
+      weight: 2
+      count: {x: 1, y: 1}
+      leanDeg: {x: 10, y: 17}
+      leanSide: 0
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0.25, y: 0.5}
+      returnToSpline: 0
+    - name: Gap 0.5-1m, Straight x4
+      weight: 2
+      count: {x: 4, y: 4}
+      leanDeg: {x: 0, y: 0}
+      leanSide: 0
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0.5, y: 1}
+      returnToSpline: 0
+    - name: Gap 25-50cm, Lean R 5 x2
+      weight: 2
+      count: {x: 2, y: 2}
+      leanDeg: {x: 5, y: 5}
+      leanSide: 1
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0.25, y: 0.5}
+      returnToSpline: 0
+    - name: Gap 25-50cm, Lean L 10-17
+      weight: 2
+      count: {x: 1, y: 1}
+      leanDeg: {x: 10, y: 17}
+      leanSide: 0
+      lateralOffset: {x: 0, y: 0}
+      offsetSide: 1
+      longitudinalOffset: {x: 0.25, y: 0.5}
+      returnToSpline: 0
+    - name: R 60cm, back 1m, Lean L 20-26 x3
+      weight: 1
+      count: {x: 2, y: 3}
+      leanDeg: {x: 20, y: 26}
+      leanSide: 0
+      lateralOffset: {x: 0.6, y: 0.6}
+      offsetSide: 1
+      longitudinalOffset: {x: -1, y: -1}
+      returnToSpline: 1
+    - name: R 40cm, Lean L 17-21 x2
+      weight: 1
+      count: {x: 2, y: 2}
+      leanDeg: {x: 17, y: 21}
+      leanSide: 0
+      lateralOffset: {x: 0.4, y: 0.4}
+      offsetSide: 1
+      longitudinalOffset: {x: 0, y: 0}
+      returnToSpline: 1
+    - name: R 40cm, back 50cm, Lean R 15-20
+      weight: 1
+      count: {x: 2, y: 3}
+      leanDeg: {x: 15, y: 20}
+      leanSide: 1
+      lateralOffset: {x: 0.4, y: 0.4}
+      offsetSide: 1
+      longitudinalOffset: {x: -0.5, y: -0.5}
+      returnToSpline: 1
+    - name: R 25cm, back 30-50cm, Lean R 15-20
+      weight: 1
+      count: {x: 2, y: 3}
+      leanDeg: {x: 15, y: 20}
+      leanSide: 1
+      lateralOffset: {x: 0.25, y: 0.25}
+      offsetSide: 1
+      longitudinalOffset: {x: -0.5, y: -0.3}
+      returnToSpline: 1
+    - name: L 40cm, Straight, no return
+      weight: 0.5
+      count: {x: 1, y: 1}
+      leanDeg: {x: 0, y: 0}
+      leanSide: 0
+      lateralOffset: {x: 0.4, y: 0.4}
+      offsetSide: 0
+      longitudinalOffset: {x: 0, y: 0}
+      returnToSpline: 0
+    sidePhasePieces: {x: 10, y: 20}
+    offsetScale: 1
+    forwardAxis: 0
+    upAxis: 2
+    postForwardAxis: 4
+    postUpAxis: 2
+    post: {fileID: 0}
+    postScale: 1
+    postHeightOffset: 0
+  - displayName: NetRedYellow
+    type: 1
+    fenceScale: 1.2
+    panelHeightOffset: 0
+    pieces:
+    - prefab: {fileID: 1511843510524408908, guid: 6416aa9d7200f1d488b5fcac70b26663, type: 3}
+      width: 2.87
+      weight: 1
+      isDefault: 0
+    - prefab: {fileID: 6830309857129093827, guid: c043d8bcec75269459324450a464dfbb, type: 3}
+      width: 2.87
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 1514881132350306980, guid: 5a3fd7a914d4ee74d9fe5175a7f2a5ca, type: 3}
+      width: 2.87
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 6797393534695429798, guid: 739044dc02508ec4599abfec202f3f2f, type: 3}
+      width: 2.87
+      weight: 0.3
+      isDefault: 0
+    useDefaultPieceOnly: 0
+    segments: []
+    sidePhasePieces: {x: 10, y: 20}
+    offsetScale: 1
+    forwardAxis: 2
+    upAxis: 4
+    postForwardAxis: 4
+    postUpAxis: 2
+    post: {fileID: 8932021759475911596, guid: 6c1a6512a6c273941b09dc704764193e, type: 3}
+    postScale: 0.75
+    postHeightOffset: -0.2
+  - displayName: NetRed
+    type: 1
+    fenceScale: 1.2
+    panelHeightOffset: 0
+    pieces:
+    - prefab: {fileID: 7200031905457268534, guid: c6f937060fa999341a6002850c1b9a8e, type: 3}
+      width: 1.82
+      weight: 1
+      isDefault: 0
+    - prefab: {fileID: 2172097313149747676, guid: c18c814b92648524cad039825a37a1a3, type: 3}
+      width: 1.82
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 1809995253901946277, guid: 0cb2b9dbdc5b4344e9ff3d6f51bcf82d, type: 3}
+      width: 1.82
+      weight: 0.3
+      isDefault: 0
+    useDefaultPieceOnly: 0
+    segments: []
+    sidePhasePieces: {x: 10, y: 20}
+    offsetScale: 1
+    forwardAxis: 2
+    upAxis: 4
+    postForwardAxis: 4
+    postUpAxis: 2
+    post: {fileID: 8932021759475911596, guid: 6c1a6512a6c273941b09dc704764193e, type: 3}
+    postScale: 1
+    postHeightOffset: -0.25
+  - displayName: NetBlueYellow
+    type: 1
+    fenceScale: 1.2
+    panelHeightOffset: 0
+    pieces:
+    - prefab: {fileID: 121969532306760560, guid: 1e81eb7b3f994f54b8f83b7199d67259, type: 3}
+      width: 2.87
+      weight: 1
+      isDefault: 0
+    - prefab: {fileID: 2301118895921788603, guid: a021711b4f15a5c4a921db335e84f957, type: 3}
+      width: 2.87
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 7657174475593724342, guid: 946af1705d76630478fda28e8e657f57, type: 3}
+      width: 2.87
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 8085910128298802652, guid: 98ee0b6502b32c54a84bfd071b3e4b84, type: 3}
+      width: 2.87
+      weight: 0.3
+      isDefault: 0
+    useDefaultPieceOnly: 0
+    segments: []
+    sidePhasePieces: {x: 10, y: 20}
+    offsetScale: 1
+    forwardAxis: 2
+    upAxis: 4
+    postForwardAxis: 4
+    postUpAxis: 2
+    post: {fileID: 9111027606547099400, guid: 03d6011bdf09146498b402c6712c9f8f, type: 3}
+    postScale: 0.75
+    postHeightOffset: -0.2
+  - displayName: NetBlue
+    type: 1
+    fenceScale: 1.2
+    panelHeightOffset: 0
+    pieces:
+    - prefab: {fileID: 8128928112280524150, guid: e33e760837dfc824b81154687fc2f640, type: 3}
+      width: 1.82
+      weight: 1
+      isDefault: 0
+    - prefab: {fileID: 1657392271729077405, guid: cb25e870e1619cb41804165600d49d49, type: 3}
+      width: 1.82
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 3295429688407995837, guid: ba1565289089b954bbd6514ab2b33bab, type: 3}
+      width: 1.82
+      weight: 0.3
+      isDefault: 0
+    useDefaultPieceOnly: 0
+    segments: []
+    sidePhasePieces: {x: 10, y: 20}
+    offsetScale: 1
+    forwardAxis: 2
+    upAxis: 4
+    postForwardAxis: 4
+    postUpAxis: 2
+    post: {fileID: 9111027606547099400, guid: 03d6011bdf09146498b402c6712c9f8f, type: 3}
+    postScale: 1
+    postHeightOffset: -0.25
+  - displayName: Rope
+    type: 1
+    fenceScale: 1
+    panelHeightOffset: 1.6
+    pieces:
+    - prefab: {fileID: 6567316041696034413, guid: 8d9e1b9bca404dd4cb819236a6253c1c, type: 3}
+      width: 5
+      weight: 1
+      isDefault: 0
+    - prefab: {fileID: 596191681341079639, guid: 1b9630c861ccc194696affd101218574, type: 3}
+      width: 5
+      weight: 0.3
+      isDefault: 0
+    - prefab: {fileID: 7246153589526691651, guid: 9ab54820ddebf0d4d881e3fbcfdeac43, type: 3}
+      width: 5
+      weight: 0.3
+      isDefault: 0
+    useDefaultPieceOnly: 0
+    segments: []
+    sidePhasePieces: {x: 10, y: 20}
+    offsetScale: 1
+    forwardAxis: 1
+    upAxis: 2
+    postForwardAxis: 5
+    postUpAxis: 2
+    post: {fileID: 8932021759475911596, guid: 6c1a6512a6c273941b09dc704764193e, type: 3}
+    postScale: 1
+    postHeightOffset: -0.6

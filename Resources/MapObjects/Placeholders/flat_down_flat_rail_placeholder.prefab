@@ -325,7 +325,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: flat_down_flat_rail
   forceUniformScale: 0
 --- !u!1 &8423216892485306274

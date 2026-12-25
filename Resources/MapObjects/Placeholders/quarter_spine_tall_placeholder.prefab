@@ -56,7 +56,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: quarter_spine_tall
   forceUniformScale: 1
 --- !u!1 &2123788005321556411

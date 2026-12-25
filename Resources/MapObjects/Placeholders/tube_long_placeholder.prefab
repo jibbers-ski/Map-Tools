@@ -52,7 +52,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, black, red, green, pink, cyan, orange
+    optionsString: blue, black, red, green, pink, cyan, orange, christmas
   id: tube_long
   forceUniformScale: 0
 --- !u!1 &8156485571108626242

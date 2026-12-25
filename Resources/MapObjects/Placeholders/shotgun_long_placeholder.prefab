@@ -356,7 +356,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: shotgun_long
   forceUniformScale: 0
 --- !u!43 &-1755016302484561280

@@ -9,6 +9,7 @@ namespace Jibbers.MapTools
 #if UNITY_EDITOR
     using UnityEditor;
     using UnityEditorInternal;
+    using UnityEditor.ShortcutManagement;
 
     [CustomEditor(typeof(BetterTerrainEditor))]
     public class BetterTerrainEditorEditor : Editor
@@ -27,49 +28,83 @@ namespace Jibbers.MapTools
         public static BetterTerrainEditor pickEditor;
         public static string pickLabel;
 
-        static bool    painting;
-        static int     paintMode;           // 0 = Snow (R), 1 = Markings (G)
+        static bool painting;
+        static int paintMode;
 
-        // Per-mode paint settings — persisted across sessions via EditorPrefs.
-        static float _snowBrushSize  = 10f;
-        static float _snowOpacity    = 1f;
-        static float _snowHardness   = 1f;
-        static float _markBrushSize  = 2f;
-        static float _markOpacity    = 0.3f;
-        static float _markHardness   = 0.1f;
+        static float _snowBrushSize = 10f;
+        static float _snowOpacity = 1f;
+        static float _snowHardness = 1f;
+        static float _markBrushSize = 2f;
+        static float _markOpacity = 0.3f;
+        static float _markHardness = 0.1f;
         static float _powderBrushSize = 10f;
-        static float _powderOpacity   = 1f;
-        static float _powderHardness  = 1f;
-        static float _powderPaintDepth = 1f;   // 0..1 target powder depth the brush deposits
-        static int   _paintMarkingIdx;
+        static float _powderOpacity = 1f;
+        static float _powderHardness = 1f;
+        static float _powderPaintDepth = 1f;
+        static int _paintMarkingIdx;
         static float _flowBrushSize = 30f;
-        static float _flowOpacity   = 0.5f;
-        static float _flowHardness  = 0.5f;
-        static bool  _flowUseDragDirection = true;
+        static float _flowOpacity = 0.5f;
+        static float _flowHardness = 0.5f;
+        static bool _flowUseDragDirection = true;
         static float _flowFixedAngle;
-        static int   _flowSmoothing = 6;
-        static bool  _brushLagEnabled;
+        static int _flowSmoothing = 6;
+        static bool _brushLagEnabled;
         static float _brushLag = 5f;
-        static bool  _smoothBrush;
-        static int   _paintViewChoice;
+        static bool _smoothBrush;
+        static int _paintViewChoice;
 
 #if JIBBERS_MAPTOOLS_INTERNAL
         static Material pisteTemplate;
         const string PisteTemplatePrefKey = "Jibbers.BTE.PisteTemplateGUID";
 #endif
-        static bool  _lockDirection;
+        static bool _lockDirection;
         static float _lockAngle;
-        static bool  _stripeBrush;
+        static bool _stripeBrush;
         static float _stripeAngle;
-        static int   _stripeCount = 3;
+        static int _stripeCount = 3;
         static float _stripeSpacing = 20f;
-        static bool  _paintPrefsLoaded;
+        static bool _passFollowStroke;
+        static float _passSmoothRadii = 1.5f;
+        static bool _paintPrefsLoaded;
+
+        const string CurveLockPrefPrefix = "Jibbers.BTE.CurveLock.";
+        static bool _curveLockPrefsLoaded, _curveLockLength, _curveLockHeight, _curveAnchorEnd, _curveLockRepeats;
+
+        static void EnsureCurveLockPrefs()
+        {
+            if (_curveLockPrefsLoaded) return;
+            _curveLockPrefsLoaded = true;
+            _curveLockLength = EditorPrefs.GetBool(CurveLockPrefPrefix + "Length", false);
+            _curveLockHeight = EditorPrefs.GetBool(CurveLockPrefPrefix + "Height", false);
+            _curveAnchorEnd = EditorPrefs.GetBool(CurveLockPrefPrefix + "AnchorEnd", false);
+            _curveLockRepeats = EditorPrefs.GetBool(CurveLockPrefPrefix + "Repeats", false);
+        }
+        static bool CurveLockRepeats
+        {
+            get { EnsureCurveLockPrefs(); return _curveLockRepeats; }
+            set { _curveLockRepeats = value; EditorPrefs.SetBool(CurveLockPrefPrefix + "Repeats", value); }
+        }
+        static bool CurveLockLength
+        {
+            get { EnsureCurveLockPrefs(); return _curveLockLength; }
+            set { _curveLockLength = value; EditorPrefs.SetBool(CurveLockPrefPrefix + "Length", value); }
+        }
+        static bool CurveLockHeight
+        {
+            get { EnsureCurveLockPrefs(); return _curveLockHeight; }
+            set { _curveLockHeight = value; EditorPrefs.SetBool(CurveLockPrefPrefix + "Height", value); }
+        }
+        static bool CurveAnchorEnd
+        {
+            get { EnsureCurveLockPrefs(); return _curveAnchorEnd; }
+            set { _curveAnchorEnd = value; EditorPrefs.SetBool(CurveLockPrefPrefix + "AnchorEnd", value); }
+        }
 
         static Vector3 lockAnchorWorld;
-        static bool    hasLockAnchor;
+        static bool hasLockAnchor;
 
         static Vector3 lazyBrushWorld;
-        static bool    lazyStrokeActive;
+        static bool lazyStrokeActive;
 
         const string PaintPrefPrefix = "BetterTerrainEditor.Paint.";
 
@@ -77,65 +112,69 @@ namespace Jibbers.MapTools
         {
             if (_paintPrefsLoaded) return;
             _paintPrefsLoaded = true;
-            _snowBrushSize   = EditorPrefs.GetFloat(PaintPrefPrefix + "SnowBrush",    10f);
-            _snowOpacity     = EditorPrefs.GetFloat(PaintPrefPrefix + "SnowOpacity",  1f);
-            _snowHardness    = EditorPrefs.GetFloat(PaintPrefPrefix + "SnowHardness", 1f);
-            _markBrushSize   = EditorPrefs.GetFloat(PaintPrefPrefix + "MarkBrush",    2f);
-            _markOpacity     = EditorPrefs.GetFloat(PaintPrefPrefix + "MarkOpacity",  0.3f);
-            _markHardness    = EditorPrefs.GetFloat(PaintPrefPrefix + "MarkHardness", 0.1f);
-            _powderBrushSize = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderBrush",    10f);
-            _powderOpacity   = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderOpacity",  1f);
-            _powderHardness  = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderHardness", 1f);
-            _powderPaintDepth = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderDepth",   1f);
-            _flowBrushSize   = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowBrush",     30f);
-            _flowOpacity     = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowOpacity",   0.5f);
-            _flowHardness    = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowHardness",  0.5f);
+            _snowBrushSize = EditorPrefs.GetFloat(PaintPrefPrefix + "SnowBrush", 10f);
+            _snowOpacity = EditorPrefs.GetFloat(PaintPrefPrefix + "SnowOpacity", 1f);
+            _snowHardness = EditorPrefs.GetFloat(PaintPrefPrefix + "SnowHardness", 1f);
+            _markBrushSize = EditorPrefs.GetFloat(PaintPrefPrefix + "MarkBrush", 2f);
+            _markOpacity = EditorPrefs.GetFloat(PaintPrefPrefix + "MarkOpacity", 0.3f);
+            _markHardness = EditorPrefs.GetFloat(PaintPrefPrefix + "MarkHardness", 0.1f);
+            _powderBrushSize = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderBrush", 10f);
+            _powderOpacity = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderOpacity", 1f);
+            _powderHardness = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderHardness", 1f);
+            _powderPaintDepth = EditorPrefs.GetFloat(PaintPrefPrefix + "PowderDepth", 1f);
+            _flowBrushSize = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowBrush", 30f);
+            _flowOpacity = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowOpacity", 0.5f);
+            _flowHardness = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowHardness", 0.5f);
             _flowUseDragDirection = EditorPrefs.GetBool(PaintPrefPrefix + "FlowDragDir", true);
-            _flowFixedAngle  = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowFixedAngle", 0f);
+            _flowFixedAngle = EditorPrefs.GetFloat(PaintPrefPrefix + "FlowFixedAngle", 0f);
             if (_flowFixedAngle > 180f) _flowFixedAngle -= 360f;
-            _flowSmoothing   = EditorPrefs.GetInt  (PaintPrefPrefix + "FlowSmoothing", 6);
-            _brushLagEnabled = EditorPrefs.GetBool (PaintPrefPrefix + "BrushLagOn",    false);
-            _brushLag        = EditorPrefs.GetFloat(PaintPrefPrefix + "BrushLag",      5f);
-            _smoothBrush     = EditorPrefs.GetBool (PaintPrefPrefix + "SmoothBrush",   false);
-            _paintViewChoice = EditorPrefs.GetInt  (PaintPrefPrefix + "PaintView",     0);
-            _paintMarkingIdx = EditorPrefs.GetInt  (PaintPrefPrefix + "MarkingIdx",   0);
-            _lockDirection   = EditorPrefs.GetBool (PaintPrefPrefix + "LockDirection", false);
-            _lockAngle       = EditorPrefs.GetFloat(PaintPrefPrefix + "LockAngle",    0f);
-            _stripeBrush     = EditorPrefs.GetBool (PaintPrefPrefix + "StripeBrush",   false);
-            _stripeAngle     = EditorPrefs.GetFloat(PaintPrefPrefix + "StripeAngle",   0f);
-            _stripeCount     = EditorPrefs.GetInt  (PaintPrefPrefix + "StripeCount",   3);
-            _stripeSpacing   = EditorPrefs.GetFloat(PaintPrefPrefix + "StripeSpacing", 20f);
+            _flowSmoothing = EditorPrefs.GetInt(PaintPrefPrefix + "FlowSmoothing", 6);
+            _brushLagEnabled = EditorPrefs.GetBool(PaintPrefPrefix + "BrushLagOn", false);
+            _brushLag = EditorPrefs.GetFloat(PaintPrefPrefix + "BrushLag", 5f);
+            _smoothBrush = EditorPrefs.GetBool(PaintPrefPrefix + "SmoothBrush", false);
+            _paintViewChoice = EditorPrefs.GetInt(PaintPrefPrefix + "PaintView", 0);
+            _paintMarkingIdx = EditorPrefs.GetInt(PaintPrefPrefix + "MarkingIdx", 0);
+            _lockDirection = EditorPrefs.GetBool(PaintPrefPrefix + "LockDirection", false);
+            _lockAngle = EditorPrefs.GetFloat(PaintPrefPrefix + "LockAngle", 0f);
+            _stripeBrush = EditorPrefs.GetBool(PaintPrefPrefix + "StripeBrush", false);
+            _stripeAngle = EditorPrefs.GetFloat(PaintPrefPrefix + "StripeAngle", 0f);
+            _stripeCount = EditorPrefs.GetInt(PaintPrefPrefix + "StripeCount", 3);
+            _stripeSpacing = EditorPrefs.GetFloat(PaintPrefPrefix + "StripeSpacing", 20f);
+            _passFollowStroke = EditorPrefs.GetBool(PaintPrefPrefix + "PassFollowStroke", false);
+            _passSmoothRadii = EditorPrefs.GetFloat(PaintPrefPrefix + "PassSmoothRadii", 1.5f);
         }
 
         static void SavePaintPrefs()
         {
-            EditorPrefs.SetFloat(PaintPrefPrefix + "SnowBrush",     _snowBrushSize);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "SnowOpacity",   _snowOpacity);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "SnowHardness",  _snowHardness);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "MarkBrush",     _markBrushSize);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "MarkOpacity",   _markOpacity);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "MarkHardness",  _markHardness);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "PowderBrush",    _powderBrushSize);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "PowderOpacity",  _powderOpacity);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "SnowBrush", _snowBrushSize);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "SnowOpacity", _snowOpacity);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "SnowHardness", _snowHardness);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "MarkBrush", _markBrushSize);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "MarkOpacity", _markOpacity);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "MarkHardness", _markHardness);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "PowderBrush", _powderBrushSize);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "PowderOpacity", _powderOpacity);
             EditorPrefs.SetFloat(PaintPrefPrefix + "PowderHardness", _powderHardness);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "PowderDepth",    _powderPaintDepth);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "FlowBrush",      _flowBrushSize);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "FlowOpacity",    _flowOpacity);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "FlowHardness",   _flowHardness);
-            EditorPrefs.SetBool (PaintPrefPrefix + "FlowDragDir",    _flowUseDragDirection);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "PowderDepth", _powderPaintDepth);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "FlowBrush", _flowBrushSize);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "FlowOpacity", _flowOpacity);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "FlowHardness", _flowHardness);
+            EditorPrefs.SetBool(PaintPrefPrefix + "FlowDragDir", _flowUseDragDirection);
             EditorPrefs.SetFloat(PaintPrefPrefix + "FlowFixedAngle", _flowFixedAngle);
-            EditorPrefs.SetInt  (PaintPrefPrefix + "FlowSmoothing",  _flowSmoothing);
-            EditorPrefs.SetBool (PaintPrefPrefix + "BrushLagOn",     _brushLagEnabled);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "BrushLag",       _brushLag);
-            EditorPrefs.SetBool (PaintPrefPrefix + "SmoothBrush",    _smoothBrush);
-            EditorPrefs.SetInt  (PaintPrefPrefix + "PaintView",      _paintViewChoice);
-            EditorPrefs.SetInt  (PaintPrefPrefix + "MarkingIdx",    _paintMarkingIdx);
-            EditorPrefs.SetBool (PaintPrefPrefix + "LockDirection", _lockDirection);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "LockAngle",     _lockAngle);
-            EditorPrefs.SetBool (PaintPrefPrefix + "StripeBrush",   _stripeBrush);
-            EditorPrefs.SetFloat(PaintPrefPrefix + "StripeAngle",   _stripeAngle);
-            EditorPrefs.SetInt  (PaintPrefPrefix + "StripeCount",   _stripeCount);
+            EditorPrefs.SetInt(PaintPrefPrefix + "FlowSmoothing", _flowSmoothing);
+            EditorPrefs.SetBool(PaintPrefPrefix + "BrushLagOn", _brushLagEnabled);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "BrushLag", _brushLag);
+            EditorPrefs.SetBool(PaintPrefPrefix + "SmoothBrush", _smoothBrush);
+            EditorPrefs.SetInt(PaintPrefPrefix + "PaintView", _paintViewChoice);
+            EditorPrefs.SetInt(PaintPrefPrefix + "MarkingIdx", _paintMarkingIdx);
+            EditorPrefs.SetBool(PaintPrefPrefix + "LockDirection", _lockDirection);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "LockAngle", _lockAngle);
+            EditorPrefs.SetBool(PaintPrefPrefix + "StripeBrush", _stripeBrush);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "StripeAngle", _stripeAngle);
+            EditorPrefs.SetInt(PaintPrefPrefix + "StripeCount", _stripeCount);
             EditorPrefs.SetFloat(PaintPrefPrefix + "StripeSpacing", _stripeSpacing);
+            EditorPrefs.SetBool(PaintPrefPrefix + "PassFollowStroke", _passFollowStroke);
+            EditorPrefs.SetFloat(PaintPrefPrefix + "PassSmoothRadii", _passSmoothRadii);
         }
 
         static float paintBrushSize
@@ -236,6 +275,11 @@ namespace Jibbers.MapTools
             get { EnsurePaintPrefsLoaded(); return _stripeSpacing; }
             set { _stripeSpacing = value; SavePaintPrefs(); }
         }
+        static bool passFollowStroke
+        {
+            get { EnsurePaintPrefsLoaded(); return _passFollowStroke; }
+            set { _passFollowStroke = value; SavePaintPrefs(); }
+        }
         static bool brushLagEnabled
         {
             get { EnsurePaintPrefsLoaded(); return _brushLagEnabled; }
@@ -248,19 +292,69 @@ namespace Jibbers.MapTools
         }
         static float ActiveBrushLag => brushLagEnabled ? brushLag : 0f;
 
+        static float passSmoothRadii
+        {
+            get { EnsurePaintPrefsLoaded(); return _passSmoothRadii; }
+            set { _passSmoothRadii = value; SavePaintPrefs(); }
+        }
+        static float EffectiveLag()
+        {
+            float lag = ActiveBrushLag;
+            if (FlowPassModeActive && passSmoothRadii > 0.001f && paintTexture != null)
+                lag = Mathf.Max(lag, passSmoothRadii * PassRadiusWorld());
+            return lag;
+        }
+
         static readonly string[] paintModeNames = { "Snow", "Markings", "Powder" };
         static readonly string[] paintModeNamesWithFlow = { "Snow", "Markings", "Powder", "Flow" };
-        static readonly string[] markingColorNames  = { "Red",  "Orange", "Gold", "Yellow", "Yellow-Green", "Lime", "Light Green", "Green", "Teal", "Cyan", "Light Blue", "Blue", "Dark Blue", "Purple", "Pink", "Magenta" };
-        static readonly float[]  markingColorValues = { 0.05f,  0.10f,    0.15f,  0.20f,    0.25f,          0.30f,  0.35f,         0.40f,   0.45f,  0.50f,  0.55f,         0.60f,  0.65f,       0.70f,    0.75f,  0.80f     };
+        static readonly string[] markingColorNames = { "Red", "Orange", "Gold", "Yellow", "Yellow-Green", "Lime", "Light Green", "Green", "Teal", "Cyan", "Light Blue", "Blue", "Dark Blue", "Purple", "Pink", "Magenta" };
+        static readonly float[] markingColorValues = { 0.05f, 0.10f, 0.15f, 0.20f, 0.25f, 0.30f, 0.35f, 0.40f, 0.45f, 0.50f, 0.55f, 0.60f, 0.65f, 0.70f, 0.75f, 0.80f };
         static Texture2D paintTexture;
         static Texture2D paintTexture2;
-        static float[]   flowPainted;     // session-only: protects hand-painted flow from Re-Smooth
-        static Vector2   lastFlowDir = new Vector2(0f, 1f);
+        static float[] flowPainted;
+        static Vector2 lastFlowDir = new Vector2(0f, 1f);
         static Texture2D _powderCheckedTex;
         static bool _powderCheckedHasPowder;
         static BetterTerrainEditor paintEditor;
-        static float   lastPaintU, lastPaintV;
-        static bool    hasLastPaint;
+        static float lastPaintU, lastPaintV;
+        static bool hasLastPaint;
+
+        const double FlowPassPeriod = 24.0;
+        const int FlowPassTSteps = 16384;
+        const int FlowPassSSteps = 1024;
+        static bool passActive;
+        static int passSign;
+        static double passSeedT, passSeedS;
+        static bool passErase;
+        static readonly List<Vector2> passPoints = new List<Vector2>();
+        static readonly List<double> passArcs = new List<double>();
+        static readonly System.Random passRandom = new System.Random();
+        static Texture2D _flowLegacyCheckedTex;
+        static bool _flowLegacyResult;
+
+        const float StrokeDirMinPixels = 8f;
+        const float FlowDirMinRadius = 0.5f;
+        const float FlowHalfTurnZone = 160f;
+        static Vector2 flowDirAnchor;
+        static Vector2 flowDirAnchorMouse;
+        static bool flowDirKnown;
+        static int flowTurnSign;
+
+        const float PassSignChordRadii = 1f;
+        const float PassFoldDeadZone = 0.26f;
+        static int passPaintedSegs;
+        static Vector2 passLastMouse;
+        static Vector2 lastPassStoredDir;
+        static bool hasLastPassDir;
+
+        static bool flowReverseHeld;
+
+        [ClutchShortcut("Better Terrain Editor/Paint Flow Reversed (hold)", typeof(SceneView), KeyCode.C)]
+        static void FlowReverseClutch(ShortcutArguments args)
+        {
+            flowReverseHeld = args.stage == ShortcutStage.Begin;
+            if (painting) SceneView.RepaintAll();
+        }
 
         void OnEnable()
         {
@@ -268,15 +362,51 @@ namespace Jibbers.MapTools
             SceneView.beforeSceneGui += HandleEscape;
             SceneView.duringSceneGui -= OnSceneGUI;
             SceneView.duringSceneGui += OnSceneGUI;
+            Undo.undoRedoPerformed -= OnUndoRedo;
+            Undo.undoRedoPerformed += OnUndoRedo;
+            SceneView.duringSceneGui -= OnMeshPivotSceneGUI;
+            SceneView.duringSceneGui += OnMeshPivotSceneGUI;
             SetupLists();
+        }
+
+        void OnMeshPivotSceneGUI(SceneView sceneView)
+        {
+            if (painting || pickTargetXProp != null || meshList == null) return;
+            var bte = target as BetterTerrainEditor;
+            if (bte == null || bte.terrain == null || bte.resX <= 1 || bte.meshInserts == null) return;
+            int i = meshList.index;
+            if (i < 0 || i >= bte.meshInserts.Count) return;
+            var ins = bte.meshInserts[i];
+            if (ins == null || ins.mesh == null) return;
+
+            Vector3 pivot = bte.MeshInsertPivotWorld(ins);
+            Quaternion handleRot = Tools.pivotRotation == PivotRotation.Local
+                ? BetterTerrainEditor.MeshInsertRotation(ins.rotation)
+                : Quaternion.identity;
+
+            EditorGUI.BeginChangeCheck();
+            Vector3 moved = Handles.PositionHandle(pivot, handleRot);
+            if (!EditorGUI.EndChangeCheck()) return;
+
+            Undo.RecordObject(bte, "Move Mesh Insert");
+            var c = bte.WorldToHeightmapCoord(moved);
+            ins.centerX = c.x;
+            ins.centerY = c.y;
+            Vector3 pixelWorld = bte.HeightmapPixelWorldXZ(c.x, c.y);
+            ins.fineOffset = new Vector2(moved.x - pixelWorld.x, moved.z - pixelWorld.z);
+            if (Mathf.Abs(moved.y - pivot.y) > 1e-4f)
+                ins.heightOffset = Mathf.Max(0f, moved.y - bte.terrain.transform.position.y);
+            EditorUtility.SetDirty(bte);
+            Repaint();
         }
 
         void SetupLists()
         {
-            curveList  = MakeList("curveInserts",  "Curve Inserts",  () => new TerrainCurveInsert());
+            curveList = MakeList("curveInserts", "Curve Inserts", () => new TerrainCurveInsert());
+            curveList.onReorderCallback = _ => curveSnapshot = null;
             circleList = MakeList("circleInserts", "Circle Inserts", () => new TerrainCircleInsert());
-            meshList   = MakeList("meshInserts",   "Mesh Inserts",   () => new TerrainMeshInsert());
-            copyList   = MakeList("copyInserts",   "Copy Inserts",   () => new TerrainCopyInsert());
+            meshList = MakeList("meshInserts", "Mesh Inserts", () => new TerrainMeshInsert());
+            copyList = MakeList("copyInserts", "Copy Inserts", () => new TerrainCopyInsert());
             paintList = MakeList("paintInserts", "Paint Inserts", () => new TerrainPaintInsert());
         }
 
@@ -310,19 +440,20 @@ namespace Jibbers.MapTools
             foreach (var field in instance.GetType().GetFields(
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
             {
-                var sp  = prop.FindPropertyRelative(field.Name);
+                var sp = prop.FindPropertyRelative(field.Name);
                 if (sp == null) continue;
                 var val = field.GetValue(instance);
                 if (val == null) continue;
                 switch (sp.propertyType)
                 {
-                    case SerializedPropertyType.Boolean:        sp.boolValue           = (bool)val;           break;
-                    case SerializedPropertyType.Integer:        sp.intValue            = (int)val;             break;
-                    case SerializedPropertyType.Float:          sp.floatValue          = (float)val;           break;
-                    case SerializedPropertyType.String:         sp.stringValue         = (string)val;          break;
-                    case SerializedPropertyType.Vector2:        sp.vector2Value        = (Vector2)val;         break;
+                    case SerializedPropertyType.Boolean: sp.boolValue = (bool)val; break;
+                    case SerializedPropertyType.Integer: sp.intValue = (int)val; break;
+                    case SerializedPropertyType.Float: sp.floatValue = (float)val; break;
+                    case SerializedPropertyType.String: sp.stringValue = (string)val; break;
+                    case SerializedPropertyType.Vector2: sp.vector2Value = (Vector2)val; break;
+                    case SerializedPropertyType.Vector3: sp.vector3Value = (Vector3)val; break;
                     case SerializedPropertyType.AnimationCurve: sp.animationCurveValue = (AnimationCurve)val; break;
-                    case SerializedPropertyType.Enum:           sp.enumValueIndex      = (int)val;             break;
+                    case SerializedPropertyType.Enum: sp.enumValueIndex = (int)val; break;
                 }
             }
         }
@@ -331,6 +462,8 @@ namespace Jibbers.MapTools
         {
             SceneView.beforeSceneGui -= HandleEscape;
             SceneView.duringSceneGui -= OnSceneGUI;
+            SceneView.duringSceneGui -= OnMeshPivotSceneGUI;
+            Undo.undoRedoPerformed -= OnUndoRedo;
             pickTargetXProp = null;
             pickTargetYProp = null;
             if (painting) StopPainting();
@@ -369,11 +502,32 @@ namespace Jibbers.MapTools
 
             var evt = Event.current;
 
+            bool isCurvePick = TryGetCurvePick(out var pickEl, out bool pickingStart);
+            bool lockedPick = isCurvePick && (CurveLockLength || CurveLockHeight);
+
             Handles.BeginGUI();
             var mp = evt.mousePosition;
-            GUI.Label(new Rect(mp.x + 15, mp.y - 10, 200, 20),
-                $"Pick {pickLabel}", EditorStyles.whiteBoldLabel);
+            GUI.Label(new Rect(mp.x + 15, mp.y - 10, 260, 20),
+                lockedPick ? $"Pick {pickLabel} (locked, anchor {(CurveAnchorEnd ? "End" : "Start")})" : $"Pick {pickLabel}",
+                EditorStyles.whiteBoldLabel);
             Handles.EndGUI();
+
+            if (lockedPick && evt.type == EventType.Repaint)
+            {
+                var hoverRay = HandleUtility.GUIPointToWorldRay(evt.mousePosition);
+                if (Physics.Raycast(hoverRay, out RaycastHit hoverHit, 50000f))
+                {
+                    ComputeLockedPick(pickEl, pickEditor, pickingStart,
+                        pickEditor.WorldToHeightmapCoord(hoverHit.point), out var gA, out var gB);
+                    Vector3 wa = pickEditor.HeightmapCoordToWorld(gA.x, gA.y);
+                    Vector3 wb = pickEditor.HeightmapCoordToWorld(gB.x, gB.y);
+                    Handles.color = Color.yellow;
+                    Handles.DrawDottedLine(wa, wb, 4f);
+                    float r = HandleUtility.GetHandleSize(wa) * 0.08f;
+                    Handles.DrawWireDisc(wa, Vector3.up, r);
+                    Handles.DrawWireDisc(wb, Vector3.up, r);
+                }
+            }
 
             if (evt.type == EventType.MouseDown && evt.button == 0)
             {
@@ -381,15 +535,310 @@ namespace Jibbers.MapTools
                 if (Physics.Raycast(ray, out RaycastHit hit, 50000f))
                 {
                     var coord = pickEditor.WorldToHeightmapCoord(hit.point);
-                    pickTargetXProp.intValue = coord.x;
-                    pickTargetYProp.intValue = coord.y;
+                    if (lockedPick)
+                        ApplyLockedPick(pickEl, pickEditor, pickingStart, coord);
+                    else
+                    {
+                        pickTargetXProp.intValue = coord.x;
+                        pickTargetYProp.intValue = coord.y;
+                    }
                     pickTargetXProp.serializedObject.ApplyModifiedProperties();
                     pickTargetXProp = null;
                     pickTargetYProp = null;
-                    pickLabel       = null;
+                    pickLabel = null;
                 }
                 evt.Use();
             }
+        }
+
+        static bool TryGetCurvePick(out SerializedProperty el, out bool pickingStart)
+        {
+            el = null;
+            pickingStart = false;
+            if (pickTargetXProp == null || pickEditor == null || pickEditor.terrain == null || pickEditor.resX <= 1)
+                return false;
+            string path = pickTargetXProp.propertyPath;
+            if (!path.StartsWith("curveInserts.")) return false;
+            string n = pickTargetXProp.name;
+            if (n == "startX") pickingStart = true;
+            else if (n != "endX") return false;
+            el = pickTargetXProp.serializedObject.FindProperty(path.Substring(0, path.LastIndexOf('.')));
+            return el != null;
+        }
+
+        static float FlatDist(Vector3 a, Vector3 b) => new Vector2(b.x - a.x, b.z - a.z).magnitude;
+
+        static float GroundRel(BetterTerrainEditor bte, Vector2Int c)
+            => bte.HeightmapCoordToWorld(c.x, c.y).y - bte.terrain.transform.position.y;
+
+        static Vector2Int ClampDelta(Vector2Int d, Vector2Int a, Vector2Int b, BetterTerrainEditor bte)
+        {
+            int maxX = bte.resX - 1, maxY = bte.resY - 1;
+            d.x = Mathf.Clamp(d.x, -Mathf.Min(a.x, b.x), maxX - Mathf.Max(a.x, b.x));
+            d.y = Mathf.Clamp(d.y, -Mathf.Min(a.y, b.y), maxY - Mathf.Max(a.y, b.y));
+            return d;
+        }
+
+        static float WorldLen(BetterTerrainEditor bte, Vector2Int a, Vector2Int b)
+            => FlatDist(bte.HeightmapCoordToWorld(a.x, a.y), bte.HeightmapCoordToWorld(b.x, b.y));
+
+        static void ComputeLockedMove(BetterTerrainEditor bte, Vector2Int A, Vector2Int B, bool movingStart,
+                                      Vector2Int target, float lockedLen, out Vector2Int newA, out Vector2Int newB)
+        {
+            bool anchorEnd = CurveAnchorEnd;
+            Vector2Int anchor = anchorEnd ? B : A;
+            Vector2Int other = anchorEnd ? A : B;
+            Vector2Int newAnchor = anchor, newOther = other;
+
+            if (movingStart != anchorEnd)
+            {
+                if (CurveLockLength)
+                {
+                    var d = ClampDelta(target - anchor, anchor, other, bte);
+                    newAnchor = anchor + d;
+                    newOther = other + d;
+                }
+                else
+                    newAnchor = target;
+            }
+            else
+            {
+                newOther = target;
+                if (CurveLockLength)
+                {
+                    Vector3 aw = bte.HeightmapCoordToWorld(anchor.x, anchor.y);
+                    Vector3 tw = bte.HeightmapCoordToWorld(target.x, target.y);
+                    Vector3 dir = tw - aw; dir.y = 0f;
+                    newOther = dir.sqrMagnitude > 1e-6f
+                        ? bte.WorldToHeightmapCoord(aw + dir.normalized * lockedLen)
+                        : other;
+                }
+            }
+
+            newA = anchorEnd ? newOther : newAnchor;
+            newB = anchorEnd ? newAnchor : newOther;
+        }
+
+        static void ComputeLockedPick(SerializedProperty el, BetterTerrainEditor bte, bool pickingStart,
+                                      Vector2Int clicked, out Vector2Int newA, out Vector2Int newB)
+        {
+            var A = new Vector2Int(el.FindPropertyRelative("startX").intValue, el.FindPropertyRelative("startY").intValue);
+            var B = new Vector2Int(el.FindPropertyRelative("endX").intValue, el.FindPropertyRelative("endY").intValue);
+            ComputeLockedMove(bte, A, B, pickingStart, clicked, WorldLen(bte, A, B), out newA, out newB);
+        }
+
+        static void ApplyLockedHeightsOnMove(SerializedProperty ho, BetterTerrainEditor bte,
+            Vector2Int oldA, Vector2Int oldB, Vector2Int newA, Vector2Int newB)
+        {
+            if (ho == null) return;
+            Vector2Int oldAnchor = CurveAnchorEnd ? oldB : oldA;
+            Vector2Int newAnchorPt = CurveAnchorEnd ? newB : newA;
+            if (newAnchorPt == oldAnchor) return;
+
+            Vector2 h = ho.vector2Value;
+            float top0 = h.x >= 0f ? h.x : GroundRel(bte, oldA);
+            float bot0 = h.y >= 0f ? h.y : GroundRel(bte, oldB);
+            float drop = top0 - bot0;
+            if (!CurveAnchorEnd)
+            {
+                float top = Mathf.Max(0f, GroundRel(bte, newA));
+                ho.vector2Value = new Vector2(top, Mathf.Max(0f, top - drop));
+            }
+            else
+            {
+                float bot = Mathf.Max(0f, GroundRel(bte, newB));
+                ho.vector2Value = new Vector2(Mathf.Max(0f, bot + drop), bot);
+            }
+        }
+
+        static void ApplyLockedPick(SerializedProperty el, BetterTerrainEditor bte, bool pickingStart, Vector2Int clicked)
+        {
+            var sx = el.FindPropertyRelative("startX");
+            var sy = el.FindPropertyRelative("startY");
+            var ex = el.FindPropertyRelative("endX");
+            var ey = el.FindPropertyRelative("endY");
+            var oldA = new Vector2Int(sx.intValue, sy.intValue);
+            var oldB = new Vector2Int(ex.intValue, ey.intValue);
+
+            ComputeLockedPick(el, bte, pickingStart, clicked, out var newA, out var newB);
+            if (CurveLockHeight)
+                ApplyLockedHeightsOnMove(el.FindPropertyRelative("heightOverrides"), bte, oldA, oldB, newA, newB);
+
+            sx.intValue = newA.x; sy.intValue = newA.y;
+            ex.intValue = newB.x; ey.intValue = newB.y;
+            curveSnapshotStale = true;
+            SceneView.RepaintAll();
+        }
+
+        struct CurveSnap { public Vector2Int a, b; public Vector2 h; public float len; public int reps; }
+
+        static float RepeatSum(int n, float s)
+        {
+            float total = 0f, cur = 1f;
+            for (int i = 0; i < n; i++) { total += cur; cur *= s; }
+            return total;
+        }
+
+        static float RepeatLengthRatio(int n, int n2, float s, bool anchorEnd)
+        {
+            n = Mathf.Max(1, n); n2 = Mathf.Max(1, n2);
+            if (s <= 0f) return (float)n2 / n;
+            float ratio = RepeatSum(n2, s) / RepeatSum(n, s);
+            if (anchorEnd) ratio *= Mathf.Pow(s, n - n2);
+            return ratio;
+        }
+        List<CurveSnap> curveSnapshot;
+        static bool curveSnapshotStale;
+
+        void SyncCurveLocks()
+        {
+            var arr = serializedObject.FindProperty("curveInserts");
+            var bte = target as BetterTerrainEditor;
+            if (arr == null) { curveSnapshot = null; return; }
+            bool hasTerrain = bte != null && bte.terrain != null && bte.resX > 1;
+
+            if (curveSnapshot == null || curveSnapshot.Count != arr.arraySize || curveSnapshotStale)
+            {
+                curveSnapshotStale = false;
+                curveSnapshot = new List<CurveSnap>(arr.arraySize);
+                for (int i = 0; i < arr.arraySize; i++)
+                    curveSnapshot.Add(ReadSnap(arr.GetArrayElementAtIndex(i), bte, hasTerrain));
+                return;
+            }
+
+            for (int i = 0; i < arr.arraySize; i++)
+            {
+                var el = arr.GetArrayElementAtIndex(i);
+                var sx = el.FindPropertyRelative("startX");
+                var sy = el.FindPropertyRelative("startY");
+                var ex = el.FindPropertyRelative("endX");
+                var ey = el.FindPropertyRelative("endY");
+                var ho = el.FindPropertyRelative("heightOverrides");
+                var s = curveSnapshot[i];
+
+                var A = new Vector2Int(sx.intValue, sy.intValue);
+                var B = new Vector2Int(ex.intValue, ey.intValue);
+                bool aMoved = A != s.a, bMoved = B != s.b;
+                var rp = el.FindPropertyRelative("repeats");
+                int reps = rp != null ? rp.intValue : s.reps;
+
+                if (reps != s.reps && !aMoved && !bMoved && CurveLockRepeats && hasTerrain)
+                {
+                    var rsp = el.FindPropertyRelative("repeatScaling");
+                    float ratio = RepeatLengthRatio(s.reps, reps, rsp != null ? rsp.floatValue : 1f, CurveAnchorEnd);
+
+                    Vector2Int anchor = CurveAnchorEnd ? B : A;
+                    Vector2Int other = CurveAnchorEnd ? A : B;
+                    Vector3 aw = bte.HeightmapCoordToWorld(anchor.x, anchor.y);
+                    Vector3 ow = bte.HeightmapCoordToWorld(other.x, other.y);
+                    Vector3 dir = ow - aw; dir.y = 0f;
+                    float baseLen = s.len > 0.001f ? s.len : WorldLen(bte, A, B);
+                    float newLen = baseLen * ratio;
+                    if (dir.sqrMagnitude > 1e-6f)
+                    {
+                        Vector2Int newOther = bte.WorldToHeightmapCoord(aw + dir.normalized * newLen);
+                        if (CurveAnchorEnd) { sx.intValue = newOther.x; sy.intValue = newOther.y; A = newOther; }
+                        else { ex.intValue = newOther.x; ey.intValue = newOther.y; B = newOther; }
+                    }
+
+                    if (ho != null)
+                    {
+                        Vector2 h = ho.vector2Value;
+                        float top0 = h.x >= 0f ? h.x : GroundRel(bte, s.a);
+                        float bot0 = h.y >= 0f ? h.y : GroundRel(bte, s.b);
+                        float newDrop = (top0 - bot0) * ratio;
+                        ho.vector2Value = CurveAnchorEnd
+                            ? new Vector2(Mathf.Max(0f, bot0 + newDrop), bot0)
+                            : new Vector2(top0, Mathf.Max(0f, top0 - newDrop));
+                    }
+                    SceneView.RepaintAll();
+
+                    s.a = A; s.b = B;
+                    s.len = newLen;
+                    s.h = ho != null ? ho.vector2Value : s.h;
+                }
+                else if (aMoved != bMoved && hasTerrain && (CurveLockLength || CurveLockHeight))
+                {
+                    bool movingStart = aMoved;
+                    float len = s.len > 0.001f ? s.len : WorldLen(bte, s.a, s.b);
+                    ComputeLockedMove(bte, s.a, s.b, movingStart, movingStart ? A : B, len,
+                        out var nA, out var nB);
+                    if (CurveLockHeight)
+                        ApplyLockedHeightsOnMove(ho, bte, s.a, s.b, nA, nB);
+                    if (nA != A) { sx.intValue = nA.x; sy.intValue = nA.y; }
+                    if (nB != B) { ex.intValue = nB.x; ey.intValue = nB.y; }
+                    SceneView.RepaintAll();
+
+                    s.a = nA; s.b = nB;
+                    s.len = CurveLockLength ? len : WorldLen(bte, nA, nB);
+                    s.h = ho != null ? ho.vector2Value : s.h;
+                }
+                else if (!aMoved && !bMoved)
+                {
+                    if (ho != null)
+                    {
+                        Vector2 prev = s.h, cur = ho.vector2Value;
+                        if (CurveLockHeight && prev.x >= 0f && prev.y >= 0f && cur.x >= 0f && cur.y >= 0f)
+                        {
+                            bool startChanged = !Mathf.Approximately(cur.x, prev.x);
+                            bool endChanged = !Mathf.Approximately(cur.y, prev.y);
+                            if (startChanged && !endChanged)
+                                cur.y = Mathf.Max(0f, prev.y + (cur.x - prev.x));
+                            else if (endChanged && !startChanged)
+                                cur.x = Mathf.Max(0f, prev.x + (cur.y - prev.y));
+                            if (cur != ho.vector2Value)
+                            {
+                                ho.vector2Value = cur;
+                                SceneView.RepaintAll();
+                            }
+                        }
+                        s.h = cur;
+                    }
+                }
+                else
+                    s = ReadSnap(el, bte, hasTerrain);
+
+                s.reps = reps;
+                curveSnapshot[i] = s;
+            }
+        }
+
+        static CurveSnap ReadSnap(SerializedProperty el, BetterTerrainEditor bte, bool hasTerrain)
+        {
+            var s = new CurveSnap
+            {
+                a = new Vector2Int(el.FindPropertyRelative("startX").intValue, el.FindPropertyRelative("startY").intValue),
+                b = new Vector2Int(el.FindPropertyRelative("endX").intValue, el.FindPropertyRelative("endY").intValue),
+            };
+            var ho = el.FindPropertyRelative("heightOverrides");
+            s.h = ho != null ? ho.vector2Value : Vector2.zero;
+            s.len = hasTerrain ? WorldLen(bte, s.a, s.b) : 0f;
+            var rp = el.FindPropertyRelative("repeats");
+            s.reps = rp != null ? rp.intValue : 1;
+            return s;
+        }
+
+        static void OnUndoRedo() => curveSnapshotStale = true;
+
+        static void DrawCurveLockGUI()
+        {
+            EditorGUILayout.BeginHorizontal();
+            CurveLockLength = EditorGUILayout.ToggleLeft(
+                new GUIContent("Lock Length", "Pick on the anchor moves the whole sculpt; Pick on the other point only turns it."),
+                CurveLockLength, GUILayout.Width(100));
+            CurveLockHeight = EditorGUILayout.ToggleLeft(
+                new GUIContent("Lock Height", "Keeps the drop between Start and End; the anchor snaps to the ground at its new spot."),
+                CurveLockHeight, GUILayout.Width(100));
+            CurveLockRepeats = EditorGUILayout.ToggleLeft(
+                new GUIContent("Lock Repeats", "Changing repeats keeps each repeat's length and height: the line grows or shrinks from the anchor."),
+                CurveLockRepeats, GUILayout.Width(105));
+            GUILayout.FlexibleSpace();
+            EditorGUILayout.LabelField(
+                new GUIContent("Anchor", "The point that carries the sculpt when picked. The other point only changes direction."),
+                GUILayout.Width(48));
+            CurveAnchorEnd = GUILayout.Toolbar(CurveAnchorEnd ? 1 : 0, new[] { "Start", "End" },
+                EditorStyles.miniButton, GUILayout.Width(110)) == 1;
+            EditorGUILayout.EndHorizontal();
         }
 
         static void HandlePaintSceneGUI(SceneView sceneView)
@@ -407,8 +856,9 @@ namespace Jibbers.MapTools
 
             var evt = Event.current;
             bool erase = evt.control;
+            bool passStroke = FlowPassModeActive;
             bool sampling = evt.alt && (paintMode == 1 || paintMode == 2
-                || (paintMode == 3 && !flowUseDragDirection && paintTexture2 != null));
+                || (paintMode == 3 && !flowUseDragDirection && paintTexture2 != null && !passStroke));
 
             var ray = HandleUtility.GUIPointToWorldRay(evt.mousePosition);
             var col = paintEditor.terrain.GetComponent<TerrainCollider>();
@@ -455,8 +905,15 @@ namespace Jibbers.MapTools
                         EditorStyles.whiteBoldLabel);
                     Handles.EndGUI();
                 }
+                else if (paintMode == 3 && flowReverseHeld && !erase)
+                {
+                    Handles.BeginGUI();
+                    GUI.Label(new Rect(evt.mousePosition.x + 15f, evt.mousePosition.y + 8f, 160f, 20f),
+                        "Reversed", EditorStyles.whiteBoldLabel);
+                    Handles.EndGUI();
+                }
 
-                if (lazyStrokeActive && ActiveBrushLag > 0.001f)
+                if (lazyStrokeActive && EffectiveLag() > 0.001f)
                 {
                     Vector3 lazyVis = lazyBrushWorld;
                     lazyVis.y = paintEditor.terrain.SampleHeight(lazyVis) + paintEditor.terrain.transform.position.y;
@@ -466,9 +923,11 @@ namespace Jibbers.MapTools
 
                 if (paintMode == 3)
                 {
-                    Vector2 previewDir = flowUseDragDirection
+                    Vector2 previewDir = flowUseDragDirection || passStroke
                         ? lastFlowDir
                         : new Vector2(Mathf.Sin(flowFixedAngle * Mathf.Deg2Rad), Mathf.Cos(flowFixedAngle * Mathf.Deg2Rad));
+                    if (passStroke ? passActive && passSign < 0 : flowReverseHeld && !erase)
+                        previewDir = -previewDir;
                     Vector3 d3 = new Vector3(previewDir.x, 0f, previewDir.y) * worldRadius;
                     Handles.DrawLine(cursorPos, cursorPos + d3, 2f);
                     Handles.DrawLine(cursorPos + d3, cursorPos + d3 * 0.7f + Vector3.Cross(d3, Vector3.up).normalized * worldRadius * 0.15f, 2f);
@@ -499,13 +958,12 @@ namespace Jibbers.MapTools
                     float ang;
                     if (paintMode == 3)
                     {
-                        // Flow convention: signed degrees from +Z, east positive (matches slider + halves).
                         ang = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
                     }
                     else
                     {
                         ang = Mathf.Atan2(d.z, d.x) * Mathf.Rad2Deg;
-                        if (ang < 0)     ang += 180f;
+                        if (ang < 0) ang += 180f;
                         if (ang >= 180f) ang -= 180f;
                     }
                     var labelStyle = new GUIStyle(EditorStyles.boldLabel);
@@ -520,7 +978,7 @@ namespace Jibbers.MapTools
                 if (col != null && col.Raycast(ray, out RaycastHit sampleHit, 50000f))
                 {
                     Vector3 sampleLocal = sampleHit.point - paintEditor.terrain.transform.position;
-                    Vector3 sampleSize  = paintEditor.terrain.terrainData.size;
+                    Vector3 sampleSize = paintEditor.terrain.terrainData.size;
                     SampleBrushAt(sampleLocal.x / sampleSize.x, sampleLocal.z / sampleSize.z);
                 }
                 evt.Use();
@@ -529,6 +987,7 @@ namespace Jibbers.MapTools
 
             if (evt.type == EventType.MouseDown && evt.button == 0)
             {
+                flowTurnSign = 0;
                 if (paintMode == 3 && paintTexture2 != null)
                     Undo.RegisterCompleteObjectUndo(paintTexture2, "Paint Flow");
                 else
@@ -541,8 +1000,20 @@ namespace Jibbers.MapTools
             }
             if (evt.type == EventType.MouseUp && evt.button == 0)
             {
+                if (passActive && passPoints.Count >= 2 && col != null && col.Raycast(ray, out RaycastHit upHit, 50000f))
+                {
+                    Vector3 up = upHit.point;
+                    if (lockDirection && hasLockAnchor) up = ProjectOntoLockAxis(up);
+                    Vector2 endP = new Vector2(up.x, up.z);
+                    Vector2 lastV = passPoints[passPoints.Count - 1];
+                    Vector2 lastDir = (lastV - passPoints[passPoints.Count - 2]).normalized;
+                    Vector2 toEnd = endP - lastV;
+                    if (toEnd.sqrMagnitude > 1e-6f && Vector2.Dot(toEnd.normalized, lastDir) > 0.87f)
+                        AddPassPoint(endP, passErase, evt.mousePosition);
+                }
                 hasLockAnchor = false;
                 lazyStrokeActive = false;
+                if (passActive) FinishPass();
             }
 
             bool shouldPaint = (evt.type == EventType.MouseDown || evt.type == EventType.MouseDrag)
@@ -556,11 +1027,11 @@ namespace Jibbers.MapTools
                     if (lockDirection && hasLockAnchor)
                         worldPos = ProjectOntoLockAxis(worldPos);
 
-                    Vector3 size  = paintEditor.terrain.terrainData.size;
+                    Vector3 size = paintEditor.terrain.terrainData.size;
                     Vector3 terrainPos = paintEditor.terrain.transform.position;
                     bool isLine = evt.shift && hasLastPaint && evt.type == EventType.MouseDown;
 
-                    float lag = ActiveBrushLag;
+                    float lag = EffectiveLag();
                     Vector2 lazyMoveDir = Vector2.zero;
                     bool lazySkip = false;
                     if (evt.type == EventType.MouseDown)
@@ -584,6 +1055,31 @@ namespace Jibbers.MapTools
                         }
                     }
 
+                    if (passStroke)
+                    {
+                        Vector2 cur = new Vector2(worldPos.x, worldPos.z);
+                        if (isLine)
+                        {
+                            Vector2 lineStart = new Vector2(
+                                terrainPos.x + lastPaintU * size.x,
+                                terrainPos.z + lastPaintV * size.z);
+                            PaintPassLine(lineStart, cur, erase);
+                        }
+                        else if (evt.type == EventType.MouseDown)
+                            BeginPass(cur, erase, evt.mousePosition);
+                        else if (!lazySkip)
+                            AddPassPoint(cur, erase, evt.mousePosition);
+
+                        if (!lazySkip)
+                        {
+                            lastPaintU = (worldPos.x - terrainPos.x) / size.x;
+                            lastPaintV = (worldPos.z - terrainPos.z) / size.z;
+                            hasLastPaint = true;
+                        }
+                        evt.Use();
+                        return;
+                    }
+
                     bool flowSkip = false;
                     if (paintMode == 3)
                     {
@@ -596,21 +1092,26 @@ namespace Jibbers.MapTools
                             lastFlowDir = new Vector2(Mathf.Sin(flowFixedAngle * Mathf.Deg2Rad), Mathf.Cos(flowFixedAngle * Mathf.Deg2Rad));
                         else
                         {
-                            if (lag > 0.001f && evt.type == EventType.MouseDrag)
+                            Vector2 cur2 = new Vector2(worldPos.x, worldPos.z);
+                            if (evt.type == EventType.MouseDown)
                             {
-                                if (lazyMoveDir.sqrMagnitude > 0.5f)
-                                    lastFlowDir = lazyMoveDir;
+                                flowDirAnchor = cur2;
+                                flowDirAnchorMouse = evt.mousePosition;
+                                flowDirKnown = isLine;
                             }
-                            else if (hasLastPaint)
+                            else if (!lazySkip)
                             {
-                                Vector2 drag = new Vector2(
-                                    worldPos.x - (terrainPos.x + lastPaintU * size.x),
-                                    worldPos.z - (terrainPos.z + lastPaintV * size.z));
-                                if (drag.sqrMagnitude > 1e-4f)
-                                    lastFlowDir = drag.normalized;
+                                if (lag > 0.001f)
+                                {
+                                    if (lazyMoveDir.sqrMagnitude > 0.5f) { lastFlowDir = lazyMoveDir; flowDirKnown = true; }
+                                }
+                                else if (TryMeasureStrokeDir(cur2, evt.mousePosition, out Vector2 measured))
+                                {
+                                    lastFlowDir = flowDirKnown ? RotateTowards(lastFlowDir, measured, 0.6f) : measured;
+                                    flowDirKnown = true;
+                                }
                             }
-                            // Drag-direction strokes start painting on the first drag; the press only anchors.
-                            flowSkip = evt.type == EventType.MouseDown && !isLine;
+                            flowSkip = !flowDirKnown;
                         }
                     }
 
@@ -654,8 +1155,8 @@ namespace Jibbers.MapTools
                     if (!lazySkip)
                     {
                         Vector3 baseLocal = worldPos - terrainPos;
-                        lastPaintU   = baseLocal.x / size.x;
-                        lastPaintV   = baseLocal.z / size.z;
+                        lastPaintU = baseLocal.x / size.x;
+                        lastPaintV = baseLocal.z / size.z;
                         hasLastPaint = true;
                     }
                 }
@@ -736,7 +1237,7 @@ namespace Jibbers.MapTools
 
             int cx = Mathf.RoundToInt(u * texW);
             int cy = Mathf.RoundToInt((1f - v) * texH);
-            int r  = Mathf.CeilToInt(paintBrushSize);
+            int r = Mathf.CeilToInt(paintBrushSize);
 
             int x0 = Mathf.Max(cx - r, 0);
             int x1 = Mathf.Min(cx + r, texW - 1);
@@ -762,17 +1263,17 @@ namespace Jibbers.MapTools
                     int idx = (py - y0) * w + (px - x0);
                     Color c = pixels[idx];
 
-                    if (paintMode == 0) // Snow (R channel)
+                    if (paintMode == 0)
                     {
                         float target = erase ? 0f : 1f;
                         c.r = Mathf.Lerp(c.r, target, strength);
                     }
-                    else if (paintMode == 2) // Powder (A channel: 0 = none, 1 = full depth)
+                    else if (paintMode == 2)
                     {
                         float target = erase ? 0f : _powderPaintDepth;
                         c.a = Mathf.Lerp(c.a, target, strength);
                     }
-                    else // Markings (G = color bucket, B = smooth coverage)
+                    else
                     {
                         if (erase)
                         {
@@ -781,7 +1282,7 @@ namespace Jibbers.MapTools
                         else
                         {
                             float newColor = markingColorValues[paintMarkingIdx];
-                            bool empty     = c.g < 0.05f;
+                            bool empty = c.g < 0.05f;
                             bool sameColor = Mathf.Abs(c.g - newColor) < 0.05f;
                             if (empty || sameColor || falloff > 0.5f)
                                 c.g = newColor;
@@ -801,7 +1302,7 @@ namespace Jibbers.MapTools
             if (paintMode == 2)
             {
                 if (mat.HasProperty("_SnowMask4Channel")) mat.SetFloat("_SnowMask4Channel", 1f);
-                if (mat.HasProperty("_ThirdFromAlpha"))   mat.SetFloat("_ThirdFromAlpha", 1f);
+                if (mat.HasProperty("_ThirdFromAlpha")) mat.SetFloat("_ThirdFromAlpha", 1f);
                 _powderCheckedTex = null;
             }
             paintEditor.terrain.materialTemplate = mat;
@@ -883,14 +1384,17 @@ namespace Jibbers.MapTools
 
         static void StopPainting()
         {
+            if (passActive) FinishPass();
             SetPaintView(0f);
-            painting     = false;
-            paintEditor  = null;
+            painting = false;
+            paintEditor = null;
             paintTexture = null;
             paintTexture2 = null;
-            flowPainted  = null;
+            flowPainted = null;
             lazyStrokeActive = false;
             hasLastPaint = false;
+            passActive = false;
+            flowReverseHeld = false;
         }
 
         static Texture2D AcquireSnowMask2(BetterTerrainEditor editor)
@@ -922,14 +1426,41 @@ namespace Jibbers.MapTools
             return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
         }
 
-        // Shortest-arc angular blend — vector lerp is degenerate for near-opposite directions
-        // (fresh masks are all angle 0, so half of all paintable directions used to hit that).
         static Vector2 RotateTowards(Vector2 from, Vector2 to, float t)
         {
             float a0 = Mathf.Atan2(from.x, from.y) * Mathf.Rad2Deg;
             float a1 = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
             float a = (a0 + Mathf.DeltaAngle(a0, a1) * t) * Mathf.Deg2Rad;
             return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+        }
+
+        static Vector2 RotateTowardsStroke(Vector2 from, Vector2 to, float t)
+        {
+            float a0 = Mathf.Atan2(from.x, from.y) * Mathf.Rad2Deg;
+            float a1 = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
+            float delta = Mathf.DeltaAngle(a0, a1);
+            if (Mathf.Abs(delta) > FlowHalfTurnZone)
+            {
+                if (flowTurnSign == 0) flowTurnSign = delta >= 0f ? 1 : -1;
+                if ((delta >= 0f ? 1 : -1) != flowTurnSign) delta += 360f * flowTurnSign;
+            }
+            float a = (a0 + delta * t) * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+        }
+
+        static bool TryMeasureStrokeDir(Vector2 cur, Vector2 mouse, out Vector2 dir)
+        {
+            dir = Vector2.zero;
+            float texel = paintEditor.terrain.terrainData.size.x / paintTexture2.width;
+            float minWorld = Mathf.Max(PassRadiusWorld() * FlowDirMinRadius, texel * 2f);
+            Vector2 d = cur - flowDirAnchor;
+            float len = d.magnitude;
+            if (len < minWorld) return false;
+            if ((mouse - flowDirAnchorMouse).magnitude < StrokeDirMinPixels) return false;
+            dir = d / len;
+            flowDirAnchor = cur;
+            flowDirAnchorMouse = mouse;
+            return true;
         }
 
         static void PaintFlowAt(float u, float v, Vector2 dir, bool erase)
@@ -948,7 +1479,7 @@ namespace Jibbers.MapTools
 
             int cx = Mathf.RoundToInt(u * texW);
             int cy = Mathf.RoundToInt((1f - v) * texH);
-            int r  = Mathf.CeilToInt(paintBrushSize);
+            int r = Mathf.CeilToInt(paintBrushSize);
 
             int x0 = Mathf.Max(cx - r, 0);
             int x1 = Mathf.Min(cx + r, texW - 1);
@@ -960,6 +1491,8 @@ namespace Jibbers.MapTools
             int w = x1 - x0 + 1;
 
             Vector2 target = erase || dir.sqrMagnitude < 1e-6f ? new Vector2(0f, 1f) : dir.normalized;
+            if (!erase && flowReverseHeld && dir.sqrMagnitude >= 1e-6f)
+                target = -target;
 
             for (int py = y0; py <= y1; py++)
             {
@@ -976,7 +1509,7 @@ namespace Jibbers.MapTools
 
                     int idx = (py - y0) * w + (px - x0);
                     Color c = pixels[idx];
-                    c.r = EncodeFlowAngle(RotateTowards(DecodeFlowAngle(c.r), target, strength));
+                    c.r = EncodeFlowAngle(RotateTowardsStroke(DecodeFlowAngle(c.r), target, strength));
                     pixels[idx] = c;
                     int gi = py * texW + px;
                     flowPainted[gi] = erase ? 0f : Mathf.Max(flowPainted[gi], strength);
@@ -992,9 +1525,344 @@ namespace Jibbers.MapTools
             paintEditor.terrain.materialTemplate = mat;
         }
 
+        static bool IsFlowPassMode(Material mat) =>
+            mat != null && mat.HasProperty("_FlowPassMode") && mat.GetFloat("_FlowPassMode") > 0.5f;
+
+        static bool FlowPassModeActive =>
+            paintMode == 3 && paintTexture2 != null && paintEditor != null && paintEditor.terrain != null
+            && IsFlowPassMode(paintEditor.terrain.materialTemplate);
+
+        static float FlowPassBaseAngleDeg(Material mat) =>
+            mat != null && mat.HasProperty("_PisteDirection") ? mat.GetFloat("_PisteDirection") : 0f;
+
+        static float PassRadiusWorld() =>
+            paintBrushSize * paintEditor.terrain.terrainData.size.x / paintTexture.width;
+
+        static Color32 ToColor32(Color c) => new Color32(
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(c.r) * 255f), (byte)Mathf.RoundToInt(Mathf.Clamp01(c.g) * 255f),
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(c.b) * 255f), (byte)Mathf.RoundToInt(Mathf.Clamp01(c.a) * 255f));
+
+        static byte QuantizeFlowAngle(double dirX, double dirZ, out double qx, out double qz)
+        {
+            double a = Math.Atan2(dirX, dirZ);
+            if (a < 0.0) a += 2.0 * Math.PI;
+            int k = Math.Min(255, (int)Math.Round(a / (2.0 * Math.PI) * 255.0));
+            double aq = k / 255.0 * 2.0 * Math.PI;
+            qx = Math.Sin(aq);
+            qz = Math.Cos(aq);
+            return (byte)k;
+        }
+
+        static int WrapFlowPassSteps(double metres, int steps)
+        {
+            double f = metres / FlowPassPeriod;
+            f -= Math.Floor(f);
+            int k = (int)Math.Round(f * steps);
+            return k >= steps ? k - steps : k;
+        }
+
+        static Color32 EncodeFlowPassTexel(double wx, double wz, double dirX, double dirZ, double t, double s)
+        {
+            byte r = QuantizeFlowAngle(dirX, dirZ, out double dx, out double dz);
+            double tRel = t - (wx * dz - wz * dx);
+            double sRel = s - (wx * dx + wz * dz);
+            int t14 = WrapFlowPassSteps(tRel, FlowPassTSteps);
+            int s10 = WrapFlowPassSteps(sRel, FlowPassSSteps);
+            return new Color32(r, (byte)(t14 >> 6), (byte)(((t14 & 63) << 2) | (s10 >> 8)), (byte)(s10 & 255));
+        }
+
+        static Color32 FlowPassBaseTexel(Material mat)
+        {
+            float deg = FlowPassBaseAngleDeg(mat) * Mathf.Deg2Rad;
+            return new Color32(QuantizeFlowAngle(Mathf.Sin(deg), Mathf.Cos(deg), out _, out _), 0, 0, 0);
+        }
+
+        static void BeginPass(Vector2 p, bool erase, Vector2 mouse = default)
+        {
+            if (passActive) FinishPass();
+            passActive = true;
+            passErase = erase;
+            passSign = 0;
+            passPaintedSegs = 0;
+            passLastMouse = mouse;
+            passSeedT = passRandom.NextDouble() * FlowPassPeriod;
+            passSeedS = passRandom.NextDouble() * FlowPassPeriod;
+            passPoints.Clear();
+            passArcs.Clear();
+            passPoints.Add(p);
+            passArcs.Add(0.0);
+        }
+
+        static void DecidePassSign(Vector2 dragDir)
+        {
+            if (passFollowStroke)
+                passSign = 1;
+            else
+            {
+                var mat = paintEditor.terrain.materialTemplate;
+                float fa = mat != null && mat.HasProperty("_SnowFlowFoldAngle") ? mat.GetFloat("_SnowFlowFoldAngle") * Mathf.Deg2Rad : 0f;
+                float oq = mat != null && mat.HasProperty("_SnowFlowTexAngle")
+                    ? Mathf.Round(mat.GetFloat("_SnowFlowTexAngle") / 90f) * (Mathf.PI * 0.5f) : 0f;
+                float oc = Mathf.Round(Mathf.Cos(oq)), os = Mathf.Round(Mathf.Sin(oq));
+                var texDir = new Vector2(dragDir.x * oc + dragDir.y * os, dragDir.y * oc - dragDir.x * os);
+                var foldRef = new Vector2(Mathf.Sin(fa), Mathf.Cos(fa));
+                float side = Vector2.Dot(texDir, foldRef);
+                if (Mathf.Abs(side) < PassFoldDeadZone && hasLastPassDir)
+                    passSign = Vector2.Dot(dragDir, lastPassStoredDir) >= 0f ? 1 : -1;
+                else
+                    passSign = side >= 0f ? 1 : -1;
+            }
+            if (flowReverseHeld) passSign = -passSign;
+            if (dragDir.sqrMagnitude > 0.5f)
+            {
+                lastPassStoredDir = dragDir * passSign;
+                hasLastPassDir = true;
+            }
+        }
+
+        static Vector2 PassSegDir(int i) => (passPoints[i + 1] - passPoints[i]).normalized;
+
+        static Vector2 PassVertexTangent(int i)
+        {
+            int last = passPoints.Count - 1;
+            if (i <= 0) return PassSegDir(0);
+            if (i >= last) return PassSegDir(last - 1);
+            Vector2 t = PassSegDir(i - 1) + PassSegDir(i);
+            return t.sqrMagnitude > 1e-8f ? t.normalized : PassSegDir(i);
+        }
+
+        static void AddPassPoint(Vector2 p, bool erase, Vector2 mouse)
+        {
+            if (!passActive) { BeginPass(p, erase, mouse); return; }
+            passErase = erase;
+            float r = PassRadiusWorld();
+            float texel = paintEditor.terrain.terrainData.size.x / paintTexture2.width;
+            float step = Mathf.Max(texel * 1.5f, r * 0.25f);
+            Vector2 last = passPoints[passPoints.Count - 1];
+            float len = (p - last).magnitude;
+            if (len < step) return;
+            if (len < r && (mouse - passLastMouse).magnitude < StrokeDirMinPixels) return;
+            passLastMouse = mouse;
+
+            lastFlowDir = (p - last) / len;
+            passPoints.Add(p);
+            passArcs.Add(passArcs[passArcs.Count - 1] + len);
+
+            if (passSign == 0)
+            {
+                Vector2 chord = p - passPoints[0];
+                if (chord.magnitude < r * PassSignChordRadii) return;
+                DecidePassSign(chord.normalized);
+            }
+
+            int n = passPoints.Count;
+            for (; passPaintedSegs <= n - 3; passPaintedSegs++)
+            {
+                int i = passPaintedSegs;
+                PaintPassSegment(passPoints[i], passPoints[i + 1], PassVertexTangent(i), PassVertexTangent(i + 1),
+                    passArcs[i], i == 0, false, erase);
+            }
+        }
+
+        static void FinishPass()
+        {
+            if (passActive && paintEditor != null && paintEditor.terrain != null
+                && paintTexture != null && paintTexture2 != null && passPoints.Count >= 2)
+            {
+                if (passSign == 0)
+                    DecidePassSign((passPoints[passPoints.Count - 1] - passPoints[0]).normalized);
+                int lastSeg = passPoints.Count - 2;
+                for (int i = passPaintedSegs; i <= lastSeg; i++)
+                    PaintPassSegment(passPoints[i], passPoints[i + 1], PassVertexTangent(i), PassVertexTangent(i + 1),
+                        passArcs[i], i == 0, i == lastSeg, passErase);
+            }
+            passActive = false;
+            passPaintedSegs = 0;
+            passPoints.Clear();
+            passArcs.Clear();
+        }
+
+        static void PaintPassLine(Vector2 a, Vector2 b, bool erase)
+        {
+            BeginPass(a, erase);
+            Vector2 d = b - a;
+            if (d.sqrMagnitude > 1e-6f)
+            {
+                lastFlowDir = d.normalized;
+                DecidePassSign(lastFlowDir);
+                PaintPassSegment(a, b, lastFlowDir, lastFlowDir, 0.0, true, true, erase);
+            }
+            passActive = false;
+            passPoints.Clear();
+            passArcs.Clear();
+        }
+
+        static float Cross2(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
+
+        static void PaintPassSegment(Vector2 a, Vector2 b, Vector2 ta, Vector2 tb, double arcAtA,
+            bool startCap, bool endCap, bool erase)
+        {
+            var terrain = paintEditor.terrain;
+            Vector3 tp = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            int W = paintTexture2.width, H = paintTexture2.height;
+            float R = PassRadiusWorld();
+            float R2 = R * R;
+
+            Vector2 f = b - a;
+            float L = f.magnitude;
+            if (L < 1e-4f) return;
+            Vector2 na = new Vector2(ta.y, -ta.x);
+            Vector2 nb = new Vector2(tb.y, -tb.x);
+            Vector2 g = nb - na;
+            int sg = passSign != 0 ? passSign : 1;
+
+            float minX = Mathf.Min(a.x, b.x) - R, maxX = Mathf.Max(a.x, b.x) + R;
+            float minZ = Mathf.Min(a.y, b.y) - R, maxZ = Mathf.Max(a.y, b.y) + R;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt((minX - tp.x) / size.x * W - 0.5f), 0, W - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt((maxX - tp.x) / size.x * W - 0.5f), 0, W - 1);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt((1f - (maxZ - tp.z) / size.z) * H - 0.5f), 0, H - 1);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt((1f - (minZ - tp.z) / size.z) * H - 0.5f), 0, H - 1);
+            if (x0 > x1 || y0 > y1) return;
+            int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+
+            var src = paintTexture2.GetPixels(x0, y0, bw, bh);
+            var px32 = new Color32[src.Length];
+            for (int i = 0; i < src.Length; i++)
+                px32[i] = ToColor32(src[i]);
+
+            var mat = terrain.materialTemplate;
+            Color32 baseTexel = FlowPassBaseTexel(mat);
+
+            float hxg = Cross2(na, g), hxf = Cross2(na, f);
+
+            for (int py = y0; py <= y1; py++)
+            {
+                double wz = tp.z + (1.0 - (py + 0.5) / H) * size.z;
+                for (int px = x0; px <= x1; px++)
+                {
+                    double wx = tp.x + (px + 0.5) / W * size.x;
+                    var e = new Vector2((float)(wx - a.x), (float)(wz - a.y));
+
+                    float across, along;
+                    Vector2 dir;
+                    if (Vector2.Dot(e, ta) < 0f)
+                    {
+                        if (!startCap || e.sqrMagnitude > R2) continue;
+                        across = Vector2.Dot(e, na);
+                        along = Vector2.Dot(e, ta);
+                        dir = ta;
+                    }
+                    else
+                    {
+                        Vector2 eb = new Vector2((float)(wx - b.x), (float)(wz - b.y));
+                        if (Vector2.Dot(eb, tb) > 0f)
+                        {
+                            if (!endCap || eb.sqrMagnitude > R2) continue;
+                            across = Vector2.Dot(eb, nb);
+                            along = L + Vector2.Dot(eb, tb);
+                            dir = tb;
+                        }
+                        else
+                        {
+                            float a2 = -hxg;
+                            float a1 = Cross2(e, g) - hxf;
+                            float a0 = Cross2(e, f);
+                            float bb;
+                            if (Mathf.Abs(a2) < 1e-7f * (Mathf.Abs(a1) + 1e-6f))
+                            {
+                                if (Mathf.Abs(a1) < 1e-9f) continue;
+                                bb = -a0 / a1;
+                            }
+                            else
+                            {
+                                float disc = a1 * a1 - 4f * a2 * a0;
+                                if (disc < 0f) continue;
+                                float qq = -0.5f * (a1 + Mathf.Sign(a1) * Mathf.Sqrt(disc));
+                                float r1 = qq / a2;
+                                float r2 = Mathf.Abs(qq) > 1e-12f ? a0 / qq : r1;
+                                bb = Mathf.Abs(r1) < Mathf.Abs(r2) ? r1 : r2;
+                            }
+                            if (Mathf.Abs(bb) > R) continue;
+                            Vector2 fu = f + bb * g;
+                            float u = Vector2.Dot(e - bb * na, fu) / Mathf.Max(fu.sqrMagnitude, 1e-12f);
+                            if (u < -1e-4f || u > 1f + 1e-4f) continue;
+                            across = bb;
+                            along = Mathf.Clamp01(u) * L;
+                            dir = Vector2.Lerp(ta, tb, Mathf.Clamp01(u)).normalized;
+                        }
+                    }
+                    if (Mathf.Abs(across) > R) continue;
+
+                    int idx = (py - y0) * bw + (px - x0);
+                    if (erase)
+                    {
+                        px32[idx] = baseTexel;
+                        continue;
+                    }
+                    double t = passSeedT + sg * (double)across;
+                    double s = passSeedS + sg * (arcAtA + along);
+                    px32[idx] = EncodeFlowPassTexel(wx, wz, sg * dir.x, sg * dir.y, t, s);
+                }
+            }
+
+            paintTexture2.SetPixels32(x0, y0, bw, bh, px32);
+            paintTexture2.Apply();
+
+            mat.SetTexture("_SnowMask2", paintTexture2);
+            ApplyFlowFlags(mat);
+            terrain.materialTemplate = mat;
+        }
+
+        static bool FlowMaskIsLegacy(Texture2D tex)
+        {
+            if (tex == null || !tex.isReadable) return false;
+            if (tex == _flowLegacyCheckedTex) return _flowLegacyResult;
+            _flowLegacyCheckedTex = tex;
+            var px = tex.GetPixels32();
+            byte r0 = px.Length > 0 ? px[0].r : (byte)0;
+            bool varies = false, hasPass = false;
+            for (int i = 0; i < px.Length; i += 61)
+            {
+                var c = px[i];
+                if (c.g != 0 || c.b != 0 || c.a != 0) { hasPass = true; break; }
+                if (c.r != r0) varies = true;
+            }
+            _flowLegacyResult = varies && !hasPass;
+            return _flowLegacyResult;
+        }
+
+        static void ResetFlowForPasses(BetterTerrainEditor editor)
+        {
+            var mat = editor.terrain != null ? editor.terrain.materialTemplate : null;
+            var tex = mat != null && mat.HasProperty("_SnowMask2") ? mat.GetTexture("_SnowMask2") as Texture2D : null;
+            if (tex == null || !tex.isReadable)
+            {
+                Debug.LogError("[BetterTerrainEditor] SnowMask2 must exist and be readable to reset it for passes.");
+                return;
+            }
+            Undo.RegisterCompleteObjectUndo(tex, "Reset Flow For Passes");
+            var c = FlowPassBaseTexel(mat);
+            var px = new Color32[tex.width * tex.height];
+            for (int i = 0; i < px.Length; i++)
+                px[i] = c;
+            tex.SetPixels32(px);
+            tex.Apply();
+            EditorUtility.SetDirty(tex);
+
+            Undo.RecordObject(mat, "Reset Flow For Passes");
+            if (mat.HasProperty("_FlowPassMode")) mat.SetFloat("_FlowPassMode", 1f);
+            ApplyFlowFlags(mat);
+            editor.terrain.materialTemplate = mat;
+            EditorUtility.SetDirty(editor.terrain);
+            if (flowPainted != null)
+                System.Array.Clear(flowPainted, 0, flowPainted.Length);
+            _flowLegacyCheckedTex = null;
+            Debug.Log($"[BetterTerrainEditor] SnowMask2 '{tex.name}' reset for groomer passes (base direction {FlowPassBaseAngleDeg(mat):F0}°).", tex);
+        }
+
         static int SmoothKernel(int brushR) => Mathf.Clamp(brushR / 6, 1, 12);
 
-        // Separable box blur with edge-clamped windows via row/column prefix sums.
         static float[] BoxBlur(float[] src, int w, int h, int k)
         {
             var tmp = new float[src.Length];
@@ -1030,8 +1898,8 @@ namespace Jibbers.MapTools
 
             int cx = Mathf.RoundToInt(u * texW);
             int cy = Mathf.RoundToInt((1f - v) * texH);
-            int r  = Mathf.CeilToInt(paintBrushSize);
-            int k  = SmoothKernel(r);
+            int r = Mathf.CeilToInt(paintBrushSize);
+            int k = SmoothKernel(r);
 
             int x0 = Mathf.Max(cx - r - k, 0);
             int x1 = Mathf.Min(cx + r + k, texW - 1);
@@ -1085,8 +1953,8 @@ namespace Jibbers.MapTools
 
             int cx = Mathf.RoundToInt(u * texW);
             int cy = Mathf.RoundToInt((1f - v) * texH);
-            int r  = Mathf.CeilToInt(paintBrushSize);
-            int k  = SmoothKernel(r);
+            int r = Mathf.CeilToInt(paintBrushSize);
+            int k = SmoothKernel(r);
 
             int x0 = Mathf.Max(cx - r - k, 0);
             int x1 = Mathf.Min(cx + r + k, texW - 1);
@@ -1141,15 +2009,12 @@ namespace Jibbers.MapTools
             paintEditor.terrain.materialTemplate = mat;
         }
 
-        // Flow primarily aligns the PISTE (base snow) — powder rotation stays a per-material opt-in.
         static void ApplyFlowFlags(Material mat)
         {
-            if (mat.HasProperty("_FlowFromMask2"))   mat.SetFloat("_FlowFromMask2", 1f);
+            if (mat.HasProperty("_FlowFromMask2")) mat.SetFloat("_FlowFromMask2", 1f);
             if (mat.HasProperty("_SnowFlowEnabled")) mat.SetFloat("_SnowFlowEnabled", 1f);
         }
 
-        // Vector-space 3x3 box smoothing; wrap-safe because it never averages raw angle values.
-        // protect (same layout as field) preserves hand-painted texels by their paint strength.
         static void SmoothFlowField(Vector2[] field, int w, int h, int passes, float[] protect)
         {
             var tmp = new Vector2[field.Length];
@@ -1192,14 +2057,12 @@ namespace Jibbers.MapTools
             int ix = (int)fx, iy = (int)fy;
             int ix1 = Mathf.Min(ix + 1, res - 1), iy1 = Mathf.Min(iy + 1, res - 1);
             float tx = fx - ix, ty = fy - iy;
-            Vector2 a = Vector2.Lerp(field[iy * res + ix],  field[iy * res + ix1],  tx);
+            Vector2 a = Vector2.Lerp(field[iy * res + ix], field[iy * res + ix1], tx);
             Vector2 b = Vector2.Lerp(field[iy1 * res + ix], field[iy1 * res + ix1], tx);
             Vector2 d = Vector2.Lerp(a, b, ty);
             return d.sqrMagnitude > 1e-8f ? d.normalized : new Vector2(0f, 1f);
         }
 
-        // Downhill directions computed + smoothed at a fixed working resolution (the legacy tool's
-        // cost/look), then vector-upsampled into the full-res mask. Wipes hand-paint protection.
         static void AutoGenerateFlow(BetterTerrainEditor editor)
         {
             var tex = paintTexture2;
@@ -1222,14 +2085,11 @@ namespace Jibbers.MapTools
                     float hR = td.GetInterpolatedHeight(Mathf.Clamp01(u + e), v);
                     float hD = td.GetInterpolatedHeight(u, Mathf.Clamp01(v - e));
                     float hU = td.GetInterpolatedHeight(u, Mathf.Clamp01(v + e));
-                    // Slopes per WORLD metre (normalized-space gradients skew downhill on non-square terrains).
                     Vector2 downhill = new Vector2((hL - hR) / terrainSize.x, (hD - hU) / terrainSize.z);
                     field[y * W + x] = downhill.sqrMagnitude > 1e-16f ? downhill.normalized : new Vector2(0f, 1f);
                 }
             }
 
-            // Slider is calibrated for the legacy 512 working res; box-blur radius shrinks with texel
-            // size, so scale passes quadratically to keep the same world-space smoothing amount.
             int scaledPasses = Mathf.RoundToInt(flowSmoothing * (W / 512f) * (W / 512f));
             SmoothFlowField(field, W, W, scaledPasses, null);
 
@@ -1325,8 +2185,6 @@ namespace Jibbers.MapTools
         static void CreateSnowMask2Texture(BetterTerrainEditor editor)
         {
             int resolution = editor.terrain.terrainData.heightmapResolution;
-            // linear:true is LOAD-BEARING — sRGB-flagged data masks get gamma-warped by the GPU
-            // in Linear color space (angles decode nonlinearly; broke flow for half the circle).
             var tex = new Texture2D(resolution, resolution, TextureFormat.RGBA32, false, true);
             tex.name = editor.terrain.name + "_SnowMask2";
             tex.wrapMode = TextureWrapMode.Clamp;
@@ -1363,8 +2221,6 @@ namespace Jibbers.MapTools
         static bool IsMaskSRGB(Texture2D tex) =>
             tex != null && UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(tex.graphicsFormat);
 
-        // In-place sRGB→Linear flag fix: identical pixel bytes, same asset + GUID, only the
-        // sampling interpretation changes.
         static void FixMaskColorSpace(Material mat, string prop)
         {
             var tex = mat.GetTexture(prop) as Texture2D;
@@ -1441,8 +2297,6 @@ namespace Jibbers.MapTools
             EditorUtility.SetDirty(editor.terrain);
         }
 
-        // Sub-sampled, cached check for any powder in the mask (alpha < 1). Drives the Clear-Powder
-        // button so it only appears when there is powder to clear. Cache is invalidated on paint/clear.
         static bool MaskHasPowder(Material mat)
         {
             var tex = mat != null ? mat.GetTexture("_SnowMask") as Texture2D : null;
@@ -1458,9 +2312,6 @@ namespace Jibbers.MapTools
             return _powderCheckedHasPowder;
         }
 
-        // Powder lives in the mask alpha: 0 = no powder, 1 = full depth. This forces the whole channel
-        // to 0 = a clean, no-powder canvas, keeping snow + markings (R/G/B) intact. Old masks were
-        // opaque (alpha 1) — run this on them so they don't read as full powder once powder is enabled.
         static bool ConvertLegacyMask(BetterTerrainEditor editor)
         {
             var mat = editor.terrain != null ? editor.terrain.materialTemplate : null;
@@ -1471,8 +2322,6 @@ namespace Jibbers.MapTools
                 return false;
             }
 
-            // Imported (Gaea/PNG) masks are often non-readable and/or block-compressed. Masks must be
-            // readable + uncompressed (DXT bleeds channel data), so fix the import settings in place first.
             var maskPath = AssetDatabase.GetAssetPath(tex);
             if (!string.IsNullOrEmpty(maskPath) && AssetImporter.GetAtPath(maskPath) is TextureImporter maskImporter)
             {
@@ -1503,7 +2352,7 @@ namespace Jibbers.MapTools
             tex.Apply();
 
             if (mat.HasProperty("_SnowMask4Channel")) mat.SetFloat("_SnowMask4Channel", 1f);
-            if (mat.HasProperty("_UseMasks"))         mat.SetFloat("_UseMasks", 1f);
+            if (mat.HasProperty("_UseMasks")) mat.SetFloat("_UseMasks", 1f);
 
             EditorUtility.SetDirty(tex);
             EditorUtility.SetDirty(editor.terrain);
@@ -1536,7 +2385,7 @@ namespace Jibbers.MapTools
             tex.Apply();
 
             if (mat.HasProperty("_SnowMask4Channel")) mat.SetFloat("_SnowMask4Channel", 1f);
-            if (mat.HasProperty("_ThirdFromAlpha"))   mat.SetFloat("_ThirdFromAlpha", 1f);
+            if (mat.HasProperty("_ThirdFromAlpha")) mat.SetFloat("_ThirdFromAlpha", 1f);
 
             EditorUtility.SetDirty(tex);
             EditorUtility.SetDirty(editor.terrain);
@@ -1561,20 +2410,18 @@ namespace Jibbers.MapTools
                 CarryFloat(current, instance, "_UseMasks");
             }
 
-            // Start powder OFF from every source (the template's Gaea _ThirdMaskTex / flow / alpha):
-            // the converted terrain's powder comes only from painting the mask alpha. Mirrors ApplyThirdLayer.
-            if (instance.HasProperty("_ThirdMaskTex"))     instance.SetTexture("_ThirdMaskTex", Texture2D.blackTexture);
+            if (instance.HasProperty("_ThirdMaskTex")) instance.SetTexture("_ThirdMaskTex", Texture2D.blackTexture);
             if (instance.HasProperty("_ThirdFlowEnabled")) instance.SetFloat("_ThirdFlowEnabled", 0f);
-            if (instance.HasProperty("_SnowFlowEnabled"))  instance.SetFloat("_SnowFlowEnabled", 0f);
-            if (instance.HasProperty("_FlowFromMask2"))    instance.SetFloat("_FlowFromMask2", 0f);
-            if (instance.HasProperty("_ThirdFromAlpha"))   instance.SetFloat("_ThirdFromAlpha", 0f);
+            if (instance.HasProperty("_SnowFlowEnabled")) instance.SetFloat("_SnowFlowEnabled", 0f);
+            if (instance.HasProperty("_FlowFromMask2")) instance.SetFloat("_FlowFromMask2", 0f);
+            if (instance.HasProperty("_ThirdFromAlpha")) instance.SetFloat("_ThirdFromAlpha", 0f);
             if (instance.HasProperty("_SnowMask2") && instance.GetTexture("_SnowMask2") != null)
                 ApplyFlowFlags(instance);
 
             Undo.RecordObject(terrain, "Convert to PisteSnow");
             terrain.materialTemplate = instance;
             EditorUtility.SetDirty(terrain);
-            ConvertLegacyMask(editor);   // always start with an empty powder (alpha) channel
+            ConvertLegacyMask(editor);
             Debug.Log($"[BetterTerrainEditor] '{terrain.name}' → scene instance of '{template.name}'; carried SnowMask + flags, powder channel cleared.", terrain);
         }
 
@@ -1596,13 +2443,12 @@ namespace Jibbers.MapTools
                 to.SetVector(prop, from.GetVector(prop));
         }
 
-        // Per-terrain AUTHORED state: the masks and which features are enabled. Everything else
-        // (art textures, tilings, lighting tuning) is template-owned and comes from the template.
         static readonly string[] authoredTextures = { "_SnowMask", "_SnowMask2", "_ThirdMaskTex" };
         static readonly string[] authoredFloats =
         {
             "_UseMasks", "_SnowMask4Channel", "_ThirdFromAlpha", "_FlowFromMask2",
             "_SnowFlowEnabled", "_ThirdFlowEnabled", "_ThirdMaskTiling",
+            "_FlowPassMode",
         };
 
         static void RefreshFromTemplate(BetterTerrainEditor editor, Material template)
@@ -1712,7 +2558,7 @@ namespace Jibbers.MapTools
                 h = h * 31 + ins.crossSectionSideFlatten.GetHashCode();
                 h = h * 31 + ins.edgeBlend.GetHashCode();
                 h = h * 31 + ins.edgeFalloff.GetHashCode();
-                h = h * 31 + (int) ins.edgeBlendMode;
+                h = h * 31 + (int)ins.edgeBlendMode;
                 h = h * 31 + ins.tiltDepth.GetHashCode();
                 h = h * 31 + AnimCurveHash(ins.tiltCurve);
                 h = h * 31 + AnimCurveHash(ins.curve);
@@ -1737,38 +2583,38 @@ namespace Jibbers.MapTools
             const int previewRes = 128;
             float[] baked = new float[previewRes];
             for (int i = 0; i < previewRes; i++)
-                baked[i] = ins.curve.EvaluateRepeatedScaling((float) i / previewRes, ins.repeatScaling, ins.repeats);
+                baked[i] = ins.curve.EvaluateRepeatedScaling((float)i / previewRes, ins.repeatScaling, ins.repeats);
             if (ins.repeatTransitionFade > 0 && ins.repeats > 1)
                 BetterTerrainEditor.ApplyRepeatFade(baked, previewRes, ins.repeatScaling, ins.repeats, ins.repeatTransitionFade);
 
             var points = new Vector3[previewRes];
             for (int i = 0; i < previewRes; i++)
             {
-                float t = (float) i / previewRes;
+                float t = (float)i / previewRes;
                 var p = Vector3.Lerp(a, b, t);
                 points[i] = new Vector3(p.x, Mathf.Lerp(a.y, b.y, 1 - baked[i]), p.z);
             }
 
-            var fwd   = (b - a).normalized;
+            var fwd = (b - a).normalized;
             var right = Vector3.Cross(Vector3.up, fwd);
-            float halfW   = ins.width * 0.5f * idxToDist;
+            float halfW = ins.width * 0.5f * idxToDist;
             float flatten = ins.crossSectionSideFlatten;
 
             Vector3[] leftEdge, rightEdge;
             if (flatten > 0)
             {
-                leftEdge  = new[] { a - right * halfW, b - right * halfW };
+                leftEdge = new[] { a - right * halfW, b - right * halfW };
                 rightEdge = new[] { a + right * halfW, b + right * halfW };
             }
             else
             {
                 float edgeCrossL = ins.crossSection != null ? ins.crossSection.Evaluate(0f) * ins.crossSectionDepth : 0f;
                 float edgeCrossR = ins.crossSection != null ? ins.crossSection.Evaluate(1f) * ins.crossSectionDepth : 0f;
-                leftEdge  = new Vector3[previewRes];
+                leftEdge = new Vector3[previewRes];
                 rightEdge = new Vector3[previewRes];
                 for (int i = 0; i < previewRes; i++)
                 {
-                    leftEdge[i]  = points[i] - right * halfW + Vector3.up * edgeCrossL;
+                    leftEdge[i] = points[i] - right * halfW + Vector3.up * edgeCrossL;
                     rightEdge[i] = points[i] + right * halfW + Vector3.up * edgeCrossR;
                 }
             }
@@ -1777,19 +2623,19 @@ namespace Jibbers.MapTools
             if (ins.crossSection != null)
             {
                 const int crossPreviews = 8;
-                const int crossRes      = 24;
+                const int crossRes = 24;
                 crossSections = new Vector3[crossPreviews + 1][];
                 for (int ci = 0; ci <= crossPreviews; ci++)
                 {
                     int idx = Mathf.Clamp(ci * previewRes / crossPreviews, 0, previewRes - 1);
-                    float lt    = (float) idx / previewRes;
+                    float lt = (float)idx / previewRes;
                     float flatY = Mathf.Lerp(a.y, b.y, lt);
                     float curveY = points[idx].y;
                     var baseXZ = new Vector3(points[idx].x, 0, points[idx].z);
                     var section = new Vector3[crossRes + 1];
                     for (int j = 0; j <= crossRes; j++)
                     {
-                        float ct = (float) j / crossRes;
+                        float ct = (float)j / crossRes;
                         float sf;
                         if (flatten <= 0) sf = 1f;
                         else
@@ -1811,11 +2657,11 @@ namespace Jibbers.MapTools
 
             ins.cache = new TerrainCurveInsert.PreviewCache
             {
-                hash          = hash,
-                labelPos      = (a + b) * 0.5f,
-                mainLine      = points,
-                leftEdge      = leftEdge,
-                rightEdge     = rightEdge,
+                hash = hash,
+                labelPos = (a + b) * 0.5f,
+                mainLine = points,
+                leftEdge = leftEdge,
+                rightEdge = rightEdge,
                 crossSections = crossSections,
             };
         }
@@ -1823,11 +2669,11 @@ namespace Jibbers.MapTools
         static void SetAllPreviews(BetterTerrainEditor editor, bool value)
         {
             Undo.RecordObject(editor, value ? "Show All Previews" : "Hide All Previews");
-            if (editor.curveInserts  != null) foreach (var ins in editor.curveInserts)  if (ins != null) ins.drawPreview = value;
+            if (editor.curveInserts != null) foreach (var ins in editor.curveInserts) if (ins != null) ins.drawPreview = value;
             if (editor.circleInserts != null) foreach (var ins in editor.circleInserts) if (ins != null) ins.drawPreview = value;
-            if (editor.meshInserts   != null) foreach (var ins in editor.meshInserts)   if (ins != null) ins.drawPreview = value;
-            if (editor.copyInserts   != null) foreach (var ins in editor.copyInserts)   if (ins != null) ins.drawPreview = value;
-            if (editor.paintInserts  != null) foreach (var ins in editor.paintInserts)  if (ins != null) ins.drawPreview = value;
+            if (editor.meshInserts != null) foreach (var ins in editor.meshInserts) if (ins != null) ins.drawPreview = value;
+            if (editor.copyInserts != null) foreach (var ins in editor.copyInserts) if (ins != null) ins.drawPreview = value;
+            if (editor.paintInserts != null) foreach (var ins in editor.paintInserts) if (ins != null) ins.drawPreview = value;
             EditorUtility.SetDirty(editor);
             SceneView.RepaintAll();
         }
@@ -1836,8 +2682,17 @@ namespace Jibbers.MapTools
         {
             serializedObject.Update();
 
+            DrawCurveLockGUI();
+            SyncCurveLocks();
             curveList.DoLayoutList();
+            SyncCurveLocks();
             EditorGUILayout.Space(4);
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("circleOnTerrain"),
+                new GUIContent("Circles: Curve On Terrain",
+                    "On: a circle adds its radial curve on top of the existing ground, shifted so the rim stays on the ground. " +
+                    "The result is the curve exactly as drawn. heightOverride, Normal, edgeBlend and edgeFalloff are not used. " +
+                    "Each Apply adds the shape again: undo before applying a second time.\n" +
+                    "Off: plane (heightOverride + Normal) + curve, blended into the ground by edgeBlend."));
             circleList.DoLayoutList();
             EditorGUILayout.Space(4);
             meshList.DoLayoutList();
@@ -1869,7 +2724,7 @@ namespace Jibbers.MapTools
                 }
 
                 EditorGUI.BeginChangeCheck();
-                pisteTemplate = (Material) EditorGUILayout.ObjectField("PisteSnow Template", pisteTemplate, typeof(Material), false);
+                pisteTemplate = (Material)EditorGUILayout.ObjectField("PisteSnow Template", pisteTemplate, typeof(Material), false);
                 if (EditorGUI.EndChangeCheck())
                     EditorPrefs.SetString(PisteTemplatePrefKey,
                         pisteTemplate != null ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(pisteTemplate)) : "");
@@ -1957,7 +2812,6 @@ namespace Jibbers.MapTools
                 }
             }
 
-            // Shows only when the mask actually has powder (alpha < 1 somewhere), so it hides once clean.
             if (editor.terrain != null && editor.terrain.materialTemplate != null
                 && editor.terrain.materialTemplate.HasProperty("_SnowMask")
                 && MaskHasPowder(editor.terrain.materialTemplate))
@@ -2016,11 +2870,11 @@ namespace Jibbers.MapTools
                     var tex = AcquireSnowMask(editor);
                     if (tex != null)
                     {
-                        painting     = true;
-                        paintEditor  = editor;
+                        painting = true;
+                        paintEditor = editor;
                         paintTexture = tex;
                         paintTexture2 = AcquireSnowMask2(editor);
-                        flowPainted  = null;
+                        flowPainted = null;
                         if (SceneView.lastActiveSceneView != null)
                             SceneView.lastActiveSceneView.Focus();
                     }
@@ -2047,8 +2901,8 @@ namespace Jibbers.MapTools
                 if (paintMode == 3 && !hasFlowMask)
                     paintMode = 0;
                 paintBrushSize = EditorGUILayout.Slider("Brush Size", paintBrushSize, 1f, 500f);
-                paintOpacity   = EditorGUILayout.Slider("Opacity",    paintOpacity,   0.01f, 1f);
-                paintHardness  = EditorGUILayout.Slider("Hardness",   paintHardness,  0f, 1f);
+                paintOpacity = EditorGUILayout.Slider("Opacity", paintOpacity, 0.01f, 1f);
+                paintHardness = EditorGUILayout.Slider("Hardness", paintHardness, 0f, 1f);
                 paintViewChoice = EditorGUILayout.Popup("Highlight View", paintViewChoice, paintViewNames);
                 SetPaintView(PaintViewTargetValue());
                 if (paintMode == 1)
@@ -2080,6 +2934,42 @@ namespace Jibbers.MapTools
                 else if (paintMode == 3)
                 {
                     EditorGUILayout.Space(8);
+                    var flowMat = paintEditor.terrain.materialTemplate;
+                    bool passCapable = flowMat != null && flowMat.HasProperty("_FlowPassMode");
+                    bool passOn = passCapable && IsFlowPassMode(flowMat);
+                    if (passCapable)
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        bool newPass = EditorGUILayout.Toggle(new GUIContent("Groomer Passes",
+                            "Each stroke is one groomer pass (width = brush). The piste texture and grooves follow the pass and bend with it; a new stroke lies on top of older ones, and the shader blends their seam (Pass Seam Softness on the material)."), passOn);
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            Undo.RecordObject(flowMat, "Toggle Groomer Passes");
+                            flowMat.SetFloat("_FlowPassMode", newPass ? 1f : 0f);
+                            EditorUtility.SetDirty(flowMat);
+                        }
+                    }
+                }
+                if (paintMode == 3 && FlowPassModeActive)
+                {
+                    if (FlowMaskIsLegacy(paintTexture2))
+                        EditorGUILayout.HelpBox("This SnowMask2 holds an old angle-only flow map. Passes cannot read it (seams everywhere). Reset it first; the reset can be undone.", MessageType.Warning);
+                    if (GUILayout.Button(new GUIContent("Reset Flow For Passes",
+                        "Fills SnowMask2 with one straight pass along the material's Piste Direction — the starting canvas for painting passes. Undoable.")))
+                        ResetFlowForPasses(paintEditor);
+                    passFollowStroke = EditorGUILayout.Popup(new GUIContent("Pass Orientation",
+                        "Fold Angle: a pass dragged away from the material's Snow Flow Fold Angle is written reversed, so the texture looks the same whichever way you drag; within ~15° of the fold line the previous pass's way is kept. The scene arrow shows the way the pass is written.\nAlong Stroke: every pass is written the way you drag it."),
+                        passFollowStroke ? 1 : 0,
+                        new[] { new GUIContent("Fold Angle (Auto)"), new GUIContent("Along Stroke") }) == 1;
+                    passSmoothRadii = EditorGUILayout.Slider(new GUIContent("Pass Path Smoothing (radii)",
+                        "The pass centreline trails the cursor by this many brush radii (a larger Brush Lag wins), so it cannot turn tighter than the pass is wide. 1.5 = no notches in sharp turns; lower follows the cursor more closely; 0 = off. Sharper turns fold the strip: notches and fans of streaks on the inner side of the bend."),
+                        passSmoothRadii, 0f, 3f);
+                    float passAngle = Mathf.Atan2(lastFlowDir.x, lastFlowDir.y) * Mathf.Rad2Deg;
+                    EditorGUILayout.LabelField("Brush Direction", $"{passAngle:F0}° (0 = +Z, east positive)");
+                    EditorGUILayout.HelpBox("Drag = one pass, Brush Size = half its width. Hold C (Edit > Shortcuts > Better Terrain Editor) at the start of a stroke = the pass is written the other way round; the orientation is fixed after the first brush radius, so turning back inside one stroke turns the pattern with the pass. Shift+Click = straight pass from the last point. Ctrl = erase back to the base direction. Opacity / Hardness are not used: passes are written whole, the shader softens the seams. Brush Lag gives the cleanest curves.", MessageType.None);
+                }
+                else if (paintMode == 3)
+                {
                     smoothBrush = EditorGUILayout.Toggle(new GUIContent("Smooth Brush",
                         "Blurs the flow directions under the brush instead of painting a direction."), smoothBrush);
                     if (!smoothBrush)
@@ -2101,7 +2991,7 @@ namespace Jibbers.MapTools
                     if (GUILayout.Button("Re-Smooth"))
                         ReSmoothFlow(paintEditor);
                     EditorGUILayout.EndHorizontal();
-                    EditorGUILayout.HelpBox("Flow aligns the piste surface (texture + grooming grooves) along the painted direction; powder rotation is a per-material opt-in. Ctrl = reset to 0°. Re-Smooth keeps this session's hand-painted strokes.", MessageType.None);
+                    EditorGUILayout.HelpBox("Flow aligns the piste surface (texture + grooming grooves) along the painted direction; powder rotation is a per-material opt-in. Hold C = paint the opposite direction. Ctrl = reset to 0°. Re-Smooth keeps this session's hand-painted strokes.", MessageType.None);
                 }
 
                 EditorGUILayout.Space(8);
@@ -2115,9 +3005,9 @@ namespace Jibbers.MapTools
                 stripeBrush = EditorGUILayout.Toggle("Stripe Brush", stripeBrush);
                 if (stripeBrush)
                 {
-                    stripeAngle   = EditorGUILayout.Slider   ("Stripe Angle (°)", stripeAngle, 0f, 180f);
-                    stripeCount   = EditorGUILayout.IntSlider("Stripe Count",     stripeCount, 1, 16);
-                    stripeSpacing = EditorGUILayout.Slider   ("Stripe Spacing",   stripeSpacing, 1f, 500f);
+                    stripeAngle = EditorGUILayout.Slider("Stripe Angle (°)", stripeAngle, 0f, 180f);
+                    stripeCount = EditorGUILayout.IntSlider("Stripe Count", stripeCount, 1, 16);
+                    stripeSpacing = EditorGUILayout.Slider("Stripe Spacing", stripeSpacing, 1f, 500f);
                 }
 
                 EditorGUILayout.Space(8);
@@ -2139,7 +3029,7 @@ namespace Jibbers.MapTools
                         if (ins.curve == null || ins.curve.length == 0) continue;
 
                         var startWorld = editor.HeightmapCoordToWorld(ins.startX, ins.startY);
-                        var endWorld   = editor.HeightmapCoordToWorld(ins.endX,   ins.endY);
+                        var endWorld = editor.HeightmapCoordToWorld(ins.endX, ins.endY);
 
                         if (!ins.drawPreview)
                         {
@@ -2162,7 +3052,7 @@ namespace Jibbers.MapTools
                         if (cache.mainLine != null) Handles.DrawAAPolyLine(2f, cache.mainLine);
 
                         Handles.color = MoreColors.Indigo;
-                        if (cache.leftEdge  != null) Handles.DrawAAPolyLine(2f, cache.leftEdge);
+                        if (cache.leftEdge != null) Handles.DrawAAPolyLine(2f, cache.leftEdge);
                         if (cache.rightEdge != null) Handles.DrawAAPolyLine(2f, cache.rightEdge);
 
                         if (cache.crossSections != null)
@@ -2183,13 +3073,14 @@ namespace Jibbers.MapTools
                     {
                         if (ins.radius <= 0) continue;
 
-                        var   centerWorld = editor.HeightmapCoordToWorld(ins.centerX, ins.centerY);
+                        var centerWorld = editor.HeightmapCoordToWorld(ins.centerX, ins.centerY);
                         float radiusWorld = ins.radius * idxToDist;
 
                         if (!string.IsNullOrEmpty(ins.name))
                             Handles.Label(centerWorld, ins.name);
 
-                        Vector2 tiltSlope = ins.TiltSlope;
+                        bool onTerrain = editor.circleOnTerrain;
+                        Vector2 tiltSlope = onTerrain ? Vector2.zero : ins.TiltSlope;
 
                         ringPts.Clear();
                         for (int i = 0; i <= ringRes; i++)
@@ -2201,7 +3092,7 @@ namespace Jibbers.MapTools
                             float rr = radiusWorld / Mathf.Sqrt(1f + aSlope * aSlope);
                             float rx = centerWorld.x + ca * rr;
                             float rz = centerWorld.z + sa * rr;
-                            var   hc = editor.WorldToHeightmapCoord(new Vector3(rx, 0, rz));
+                            var hc = editor.WorldToHeightmapCoord(new Vector3(rx, 0, rz));
                             float ry = editor.HeightmapCoordToWorld(hc.x, hc.y).y;
                             ringPts.Add(new Vector3(rx, ry, rz));
                         }
@@ -2230,7 +3121,18 @@ namespace Jibbers.MapTools
                                     float r = t * radiusWorld / denom;
                                     float wx = centerWorld.x + ax * r;
                                     float wz = centerWorld.z + az * r;
-                                    float h = baseY - aSlope * r + ins.radialCurve.Evaluate(t) * ins.depth;
+                                    float h;
+                                    if (onTerrain)
+                                    {
+                                        var td = editor.terrain.terrainData;
+                                        Vector3 tp = editor.terrain.transform.position;
+                                        float groundY = tp.y + td.GetInterpolatedHeight(
+                                            (wx - tp.x) / td.size.x, (wz - tp.z) / td.size.z);
+                                        h = groundY + (ins.radialCurve.Evaluate(t) - ins.radialCurve.Evaluate(1f)) * ins.depth;
+                                        profPts.Add(new Vector3(wx, h, wz));
+                                        continue;
+                                    }
+                                    h = baseY - aSlope * r + ins.radialCurve.Evaluate(t) * ins.depth;
                                     if (ins.edgeBlend > 0)
                                     {
                                         float u = Mathf.Clamp01((1f - t) / ins.edgeBlend);
@@ -2254,16 +3156,16 @@ namespace Jibbers.MapTools
                     {
                         if (ins.mesh == null) continue;
 
-                        var centerWorld = editor.HeightmapCoordToWorld(ins.centerX, ins.centerY);
-                        float baseY = ins.heightOffset >= 0
-                            ? editor.terrain.transform.position.y + ins.heightOffset
-                            : centerWorld.y;
-                        var pos = new Vector3(centerWorld.x, baseY, centerWorld.z);
-                        var rot = Quaternion.Euler(ins.rotation);
-                        var scl = Vector3.one * ins.scale;
+                        var pivotWorld = editor.MeshInsertPivotWorld(ins);
+                        var rot = BetterTerrainEditor.MeshInsertRotation(ins.rotation);
+                        var scl = ins.LocalScale;
+                        var pos = ins.MeshOriginFromPivot(pivotWorld, rot);
 
                         if (!string.IsNullOrEmpty(ins.name))
-                            Handles.Label(pos, ins.name);
+                            Handles.Label(pivotWorld, ins.name);
+
+                        Gizmos.color = Color.yellow;
+                        Gizmos.DrawWireSphere(pivotWorld, HandleUtility.GetHandleSize(pivotWorld) * 0.08f);
 
                         if (ins.drawPreview)
                         {
@@ -2285,26 +3187,26 @@ namespace Jibbers.MapTools
                     {
                         if (ins.sourceTerrain == null) continue;
 
-                        var src     = ins.sourceTerrain;
+                        var src = ins.sourceTerrain;
                         var srcData = src.terrainData;
-                        int srcRes  = srcData.heightmapResolution;
-                        int sx0     = Mathf.Clamp(ins.srcStartX, 0, srcRes - 1);
-                        int sy0     = Mathf.Clamp(ins.srcStartY, 0, srcRes - 1);
-                        int sw      = Mathf.Clamp(ins.srcSizeX,  1, srcRes - sx0);
-                        int sh      = Mathf.Clamp(ins.srcSizeY,  1, srcRes - sy0);
+                        int srcRes = srcData.heightmapResolution;
+                        int sx0 = Mathf.Clamp(ins.srcStartX, 0, srcRes - 1);
+                        int sy0 = Mathf.Clamp(ins.srcStartY, 0, srcRes - 1);
+                        int sw = Mathf.Clamp(ins.srcSizeX, 1, srcRes - sx0);
+                        int sh = Mathf.Clamp(ins.srcSizeY, 1, srcRes - sy0);
 
                         Vector3 srcOrigin = src.transform.position;
-                        float   srcPxX    = srcData.size.x / (srcRes - 1);
-                        float   srcPxZ    = srcData.size.z / (srcRes - 1);
+                        float srcPxX = srcData.size.x / (srcRes - 1);
+                        float srcPxZ = srcData.size.z / (srcRes - 1);
 
-                        Vector3 sa = srcOrigin + new Vector3(sx0          * srcPxX, 0, sy0          * srcPxZ);
-                        Vector3 sb = srcOrigin + new Vector3((sx0+sw-1)   * srcPxX, 0, sy0          * srcPxZ);
-                        Vector3 sc = srcOrigin + new Vector3((sx0+sw-1)   * srcPxX, 0, (sy0+sh-1)   * srcPxZ);
-                        Vector3 sd = srcOrigin + new Vector3(sx0          * srcPxX, 0, (sy0+sh-1)   * srcPxZ);
-                        sa.y = srcOrigin.y + srcData.GetHeights(sx0,        sy0,        1, 1)[0,0] * srcData.size.y;
-                        sb.y = srcOrigin.y + srcData.GetHeights(sx0+sw-1,   sy0,        1, 1)[0,0] * srcData.size.y;
-                        sc.y = srcOrigin.y + srcData.GetHeights(sx0+sw-1,   sy0+sh-1,   1, 1)[0,0] * srcData.size.y;
-                        sd.y = srcOrigin.y + srcData.GetHeights(sx0,        sy0+sh-1,   1, 1)[0,0] * srcData.size.y;
+                        Vector3 sa = srcOrigin + new Vector3(sx0 * srcPxX, 0, sy0 * srcPxZ);
+                        Vector3 sb = srcOrigin + new Vector3((sx0 + sw - 1) * srcPxX, 0, sy0 * srcPxZ);
+                        Vector3 sc = srcOrigin + new Vector3((sx0 + sw - 1) * srcPxX, 0, (sy0 + sh - 1) * srcPxZ);
+                        Vector3 sd = srcOrigin + new Vector3(sx0 * srcPxX, 0, (sy0 + sh - 1) * srcPxZ);
+                        sa.y = srcOrigin.y + srcData.GetHeights(sx0, sy0, 1, 1)[0, 0] * srcData.size.y;
+                        sb.y = srcOrigin.y + srcData.GetHeights(sx0 + sw - 1, sy0, 1, 1)[0, 0] * srcData.size.y;
+                        sc.y = srcOrigin.y + srcData.GetHeights(sx0 + sw - 1, sy0 + sh - 1, 1, 1)[0, 0] * srcData.size.y;
+                        sd.y = srcOrigin.y + srcData.GetHeights(sx0, sy0 + sh - 1, 1, 1)[0, 0] * srcData.size.y;
 
                         if (!string.IsNullOrEmpty(ins.name))
                             Handles.Label((sa + sc) * 0.5f, ins.name + " (source)");
@@ -2316,7 +3218,7 @@ namespace Jibbers.MapTools
                         Handles.DrawLine(sd, sa, 2f);
 
                         var dstData = editor.terrain.terrainData;
-                        int dstRes  = dstData.heightmapResolution;
+                        int dstRes = dstData.heightmapResolution;
 
                         float worldW = (sw - 1) * srcPxX;
                         float worldD = (sh - 1) * srcPxZ;
@@ -2331,14 +3233,14 @@ namespace Jibbers.MapTools
                         dh = Mathf.Min(dh, dstRes - dy0);
 
                         Vector3 dstOrigin = editor.terrain.transform.position;
-                        Vector3 da = dstOrigin + new Vector3(dx0          * dstPxX, 0, dy0          * dstPxZ);
-                        Vector3 db = dstOrigin + new Vector3((dx0+dw-1)   * dstPxX, 0, dy0          * dstPxZ);
-                        Vector3 dc = dstOrigin + new Vector3((dx0+dw-1)   * dstPxX, 0, (dy0+dh-1)   * dstPxZ);
-                        Vector3 dd = dstOrigin + new Vector3(dx0          * dstPxX, 0, (dy0+dh-1)   * dstPxZ);
-                        da.y = dstOrigin.y + dstData.GetHeights(dx0,        dy0,        1, 1)[0,0] * dstData.size.y;
-                        db.y = dstOrigin.y + dstData.GetHeights(dx0+dw-1,   dy0,        1, 1)[0,0] * dstData.size.y;
-                        dc.y = dstOrigin.y + dstData.GetHeights(dx0+dw-1,   dy0+dh-1,   1, 1)[0,0] * dstData.size.y;
-                        dd.y = dstOrigin.y + dstData.GetHeights(dx0,        dy0+dh-1,   1, 1)[0,0] * dstData.size.y;
+                        Vector3 da = dstOrigin + new Vector3(dx0 * dstPxX, 0, dy0 * dstPxZ);
+                        Vector3 db = dstOrigin + new Vector3((dx0 + dw - 1) * dstPxX, 0, dy0 * dstPxZ);
+                        Vector3 dc = dstOrigin + new Vector3((dx0 + dw - 1) * dstPxX, 0, (dy0 + dh - 1) * dstPxZ);
+                        Vector3 dd = dstOrigin + new Vector3(dx0 * dstPxX, 0, (dy0 + dh - 1) * dstPxZ);
+                        da.y = dstOrigin.y + dstData.GetHeights(dx0, dy0, 1, 1)[0, 0] * dstData.size.y;
+                        db.y = dstOrigin.y + dstData.GetHeights(dx0 + dw - 1, dy0, 1, 1)[0, 0] * dstData.size.y;
+                        dc.y = dstOrigin.y + dstData.GetHeights(dx0 + dw - 1, dy0 + dh - 1, 1, 1)[0, 0] * dstData.size.y;
+                        dd.y = dstOrigin.y + dstData.GetHeights(dx0, dy0 + dh - 1, 1, 1)[0, 0] * dstData.size.y;
 
                         if (!string.IsNullOrEmpty(ins.name))
                             Handles.Label((da + dc) * 0.5f, ins.name + " (dest)");
@@ -2359,7 +3261,7 @@ namespace Jibbers.MapTools
                         if (ins.lengthCurve == null || ins.crossSectionCurve == null) continue;
 
                         Vector3 a = editor.HeightmapCoordToWorld(ins.startX, ins.startY);
-                        Vector3 b = editor.HeightmapCoordToWorld(ins.endX,   ins.endY);
+                        Vector3 b = editor.HeightmapCoordToWorld(ins.endX, ins.endY);
                         Vector3 baseDir = b - a;
                         baseDir.y = 0;
                         if (baseDir.sqrMagnitude < 1e-4f) continue;
@@ -2394,7 +3296,7 @@ namespace Jibbers.MapTools
                             bool wasAbove = false;
                             for (int i = 0; i < sampleCount; i++)
                             {
-                                float t = (float) i / (sampleCount - 1);
+                                float t = (float)i / (sampleCount - 1);
                                 float val = BetterTerrainEditor.EvalCurveRepeated(ins.lengthCurve, t, ins.repeatScaling, ins.repeats);
                                 bool isAbove = val > 0.5f;
                                 if (isAbove && !wasAbove)
@@ -2416,11 +3318,13 @@ namespace Jibbers.MapTools
     public class BetterTerrainEditor : MonoBehaviour
     {
 
-        public List<TerrainCurveInsert>  curveInserts;
+        public List<TerrainCurveInsert> curveInserts;
         public List<TerrainCircleInsert> circleInserts;
-        public List<TerrainMeshInsert>   meshInserts;
-        public List<TerrainCopyInsert>   copyInserts;
-        public List<TerrainPaintInsert>  paintInserts;
+        public List<TerrainMeshInsert> meshInserts;
+        public List<TerrainCopyInsert> copyInserts;
+        public List<TerrainPaintInsert> paintInserts;
+
+        public bool circleOnTerrain;
 
         public void NotifyFloorMoved(float lift)
         {
@@ -2496,15 +3400,15 @@ namespace Jibbers.MapTools
                 return;
             }
 
-            curveKernel     = terrainEditShader.FindKernel("Curve");
-            mirrorKernel    = terrainEditShader.FindKernel("Mirror");
-            circleKernel    = terrainEditShader.FindKernel("Circle");
+            curveKernel = terrainEditShader.FindKernel("Curve");
+            mirrorKernel = terrainEditShader.FindKernel("Mirror");
+            circleKernel = terrainEditShader.FindKernel("Circle");
             meshStampKernel = terrainEditShader.FindKernel("MeshStamp");
 
             terrain = GetComponent<Terrain>();
-            data    = terrain.terrainData;
-            resX    = data.heightmapResolution;
-            resY    = data.heightmapResolution;
+            data = terrain.terrainData;
+            resX = data.heightmapResolution;
+            resY = data.heightmapResolution;
 
             heightRT = new RenderTexture(resX, resY, 0, RenderTextureFormat.RFloat);
             heightRT.enableRandomWrite = true;
@@ -2554,14 +3458,14 @@ namespace Jibbers.MapTools
             {
                 int fadePixelsPrev = Mathf.Max(Mathf.RoundToInt(scales[b - 1] * fade * resolution), 1);
                 int fadePixelsNext = Mathf.Max(Mathf.RoundToInt(scales[b] * fade * resolution), 1);
-                int boundaryIdx   = Mathf.RoundToInt(boundaries[b] * resolution);
+                int boundaryIdx = Mathf.RoundToInt(boundaries[b] * resolution);
 
                 int fadeStart = Mathf.Max(boundaryIdx - fadePixelsPrev, 0);
-                int fadeEnd   = Mathf.Min(boundaryIdx + fadePixelsNext, resolution - 1);
+                int fadeEnd = Mathf.Min(boundaryIdx + fadePixelsNext, resolution - 1);
                 if (fadeStart >= fadeEnd) continue;
 
                 float valStart = original[fadeStart];
-                float valEnd   = original[fadeEnd];
+                float valEnd = original[fadeEnd];
 
                 for (int i = fadeStart; i <= fadeEnd; i++)
                 {
@@ -2695,17 +3599,22 @@ namespace Jibbers.MapTools
             terrainEditShader.SetBuffer(curveKernel, "BakedCurve", curveBakeBuffer);
             terrainEditShader.SetBuffer(curveKernel, "BakedCrossSection", crossSectionBakeBuffer);
             terrainEditShader.SetBuffer(curveKernel, "BakedTilt", tiltBakeBuffer);
-            terrainEditShader.SetInts("start",  insert.startX, insert.startY);
-            terrainEditShader.SetInts("end",    insert.endX,   insert.endY);
-            terrainEditShader.SetFloat("topOverride",        insert.heightOverrides.x / data.size.y);
-            terrainEditShader.SetFloat("bottomOverride",     insert.heightOverrides.y / data.size.y);
-            terrainEditShader.SetFloat("curveWidth",        insert.width);
+            terrainEditShader.SetInts("start", insert.startX, insert.startY);
+            terrainEditShader.SetInts("end", insert.endX, insert.endY);
+            terrainEditShader.SetFloat("topOverride", insert.heightOverrides.x < 0
+                ? GroundHeight01(insert.startX, insert.startY) : insert.heightOverrides.x / data.size.y);
+            terrainEditShader.SetFloat("bottomOverride", insert.heightOverrides.y < 0
+                ? GroundHeight01(insert.endX, insert.endY) : insert.heightOverrides.y / data.size.y);
+            terrainEditShader.SetFloat("curveWidth", insert.width);
             terrainEditShader.SetFloat("crossSectionDepth", insert.crossSectionDepth / data.size.y);
             terrainEditShader.SetFloat("crossSectionSideFlatten", insert.crossSectionSideFlatten);
-            terrainEditShader.SetFloat("edgeBlend",         insert.edgeBlend);
-            terrainEditShader.SetFloat("edgeFalloff",       insert.edgeFalloff);
-            terrainEditShader.SetInt("edgeBlendMode",       (int) insert.edgeBlendMode);
-            terrainEditShader.SetFloat("tiltDepth",         insert.tiltDepth / data.size.y);
+            terrainEditShader.SetFloat("edgeBlend", insert.edgeBlend);
+            terrainEditShader.SetFloat("edgeFalloff", insert.edgeFalloff);
+            terrainEditShader.SetInt("edgeBlendMode", (int)insert.edgeBlendMode);
+            terrainEditShader.SetFloat("tiltDepth", insert.tiltDepth / data.size.y);
+            terrainEditShader.SetInt("slopeRelative", insert.slopeRelative ? 1 : 0);
+            terrainEditShader.SetVector("groundStart", insert.GroundProfile(false, GroundHeight01));
+            terrainEditShader.SetVector("groundEnd", insert.GroundProfile(true, GroundHeight01));
             terrainEditShader.SetInt("res", resX);
 
             int groups = Mathf.CeilToInt(resX / 8f);
@@ -2714,13 +3623,20 @@ namespace Jibbers.MapTools
             ReadBackRTData();
         }
 
+        float GroundHeight01(int x, int y)
+        {
+            x = Mathf.Clamp(x, 0, resX - 1);
+            y = Mathf.Clamp(y, 0, resY - 1);
+            return Mathf.Max(0f, data.GetHeights(x, y, 1, 1)[0, 0]);
+        }
+
         public void BuildCircle(TerrainCircleInsert insert)
         {
 #if UNITY_EDITOR
             UnityEditor.Undo.RegisterCompleteObjectUndo(terrain.terrainData, "Build Circle: " + insert.name);
 #endif
             Reload();
-            BakeCurve(insert.radialCurve, insert.bakeResolution, 1f, 1);
+            BakeRadialCurve(insert.radialCurve, insert.bakeResolution);
 
             if (crossSectionBakeBuffer == null)
             {
@@ -2739,25 +3655,104 @@ namespace Jibbers.MapTools
             terrainEditShader.SetBuffer(circleKernel, "BakedTilt", tiltBakeBuffer);
 
             float normalizedOverride = insert.heightOverride < 0
-                ? -1f
+                ? GroundHeight01(insert.centerX, insert.centerY)
                 : insert.heightOverride / data.size.y;
 
             terrainEditShader.SetTexture(circleKernel, "Heightmap", heightRT);
             terrainEditShader.SetBuffer(circleKernel, "BakedCurve", curveBakeBuffer);
             terrainEditShader.SetInts("circleCenter", insert.centerX, insert.centerY);
-            terrainEditShader.SetFloat("circleRadius",           insert.radius);
-            terrainEditShader.SetFloat("circleHeightOverride",   normalizedOverride);
+            terrainEditShader.SetFloat("circleRadius", insert.radius);
+            terrainEditShader.SetFloat("circleHeightOverride", normalizedOverride);
             terrainEditShader.SetFloat("circleDepth", insert.depth / data.size.y);
             terrainEditShader.SetVector("circleTiltSlope", insert.TiltSlope);
             terrainEditShader.SetFloat("circleTiltHeightScale", data.size.x / (resX - 1) / data.size.y);
-            terrainEditShader.SetFloat("edgeBlend",   insert.edgeBlend);
+            terrainEditShader.SetFloat("edgeBlend", insert.edgeBlend);
             terrainEditShader.SetFloat("edgeFalloff", insert.edgeFalloff);
+            terrainEditShader.SetInt("circleOnTerrain", circleOnTerrain ? 1 : 0);
+            terrainEditShader.SetFloat("circleEdgeValue", insert.radialCurve.Evaluate(1f));
             terrainEditShader.SetInt("res", resX);
 
             int groups = Mathf.CeilToInt(resX / 8f);
             terrainEditShader.Dispatch(circleKernel, groups, groups, 1);
 
             ReadBackRTData();
+
+#if UNITY_EDITOR
+            if (circleOnTerrain && insert.drawPreview)
+            {
+                UnityEditor.Undo.RecordObject(this, "Build Circle: " + insert.name);
+                insert.drawPreview = false;
+                UnityEditor.EditorUtility.SetDirty(this);
+            }
+#endif
+        }
+
+        void BakeRadialCurve(AnimationCurve curve, int resolution)
+        {
+            resolution = Mathf.Max(resolution, 2);
+            float[] d = new float[resolution];
+            for (int i = 0; i < resolution; i++)
+                d[i] = curve.Evaluate((float)i / (resolution - 1));
+
+            curveBakeBuffer?.Release();
+            curveBakeBuffer = new ComputeBuffer(resolution, sizeof(float));
+            curveBakeBuffer.SetData(d);
+            terrainEditShader.SetInt("bakedCurveRes", resolution);
+        }
+
+        public static Quaternion MeshInsertRotation(Vector3 euler)
+            => Quaternion.AngleAxis(euler.y, Vector3.up)
+             * Quaternion.AngleAxis(euler.z, Vector3.forward)
+             * Quaternion.AngleAxis(euler.x, Vector3.right);
+
+        public Vector3 MeshInsertPivotWorld(TerrainMeshInsert insert)
+        {
+            Vector3 c = HeightmapCoordToWorld(insert.centerX, insert.centerY);
+            float y = insert.heightOffset >= 0 ? terrain.transform.position.y + insert.heightOffset : c.y;
+            return new Vector3(c.x + insert.fineOffset.x, y, c.z + insert.fineOffset.y);
+        }
+
+        public Vector3 HeightmapPixelWorldXZ(int x, int y)
+        {
+            Vector3 p = terrain.transform.position;
+            return new Vector3(p.x + (float)x / (resX - 1) * data.size.x, p.y,
+                               p.z + (float)y / (resY - 1) * data.size.z);
+        }
+
+        static void RemoveSilhouetteDips(Color[] pixels, int res)
+        {
+            var src = new float[pixels.Length];
+            for (int i = 0; i < src.Length; i++) src[i] = pixels[i].r;
+
+            for (int y = 0; y < res; y++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    float c = src[y * res + x];
+                    if (c <= 0f) continue;
+
+                    bool edge = false;
+                    int hits = 0;
+                    float minHit = float.MaxValue;
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int ny = y + dy;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            if (dx == 0 && dy == 0) continue;
+                            int nx = x + dx;
+                            if (nx < 0 || nx >= res || ny < 0 || ny >= res) { edge = true; continue; }
+                            float n = src[ny * res + nx];
+                            if (n <= 0f) { edge = true; continue; }
+                            hits++;
+                            if (n < minHit) minHit = n;
+                        }
+                    }
+
+                    if (edge && hits > 0 && c < minHit)
+                        pixels[y * res + x] = new Color(minHit, 0, 0, 0);
+                }
+            }
         }
 
         public void BuildMesh(TerrainMeshInsert insert)
@@ -2767,36 +3762,34 @@ namespace Jibbers.MapTools
 #endif
             Reload();
 
-            int bakeRes  = Mathf.Max(insert.bakeResolution, 16);
-            var depthTex = new Texture2D(bakeRes, bakeRes, TextureFormat.RFloat, false);
+            int bakeRes = Mathf.Max(insert.bakeResolution, 16);
+            var depthTex = new Texture2D(bakeRes, bakeRes, TextureFormat.RFloat, false, true);
+            depthTex.filterMode = FilterMode.Point;
+            depthTex.wrapMode = TextureWrapMode.Clamp;
 
-            Quaternion rot = Quaternion.Euler(insert.rotation);
-            float meshScale = insert.scale;
+            Quaternion rot = MeshInsertRotation(insert.rotation);
+            Vector3 meshScale = insert.LocalScale;
             Bounds meshBounds = insert.mesh.bounds;
 
-            Vector3 centerWorld = HeightmapCoordToWorld(insert.centerX, insert.centerY);
-            float baseY = insert.heightOffset >= 0
-                ? terrain.transform.position.y + insert.heightOffset
-                : centerWorld.y;
-            Vector3 meshPos = new Vector3(centerWorld.x, baseY, centerWorld.z);
+            Vector3 meshPos = insert.MeshOriginFromPivot(MeshInsertPivotWorld(insert), rot);
 
             var tempGO = new GameObject("_MeshStampTemp") { hideFlags = HideFlags.HideAndDontSave };
             tempGO.transform.position = meshPos;
             tempGO.transform.rotation = rot;
-            tempGO.transform.localScale = Vector3.one * meshScale;
+            tempGO.transform.localScale = meshScale;
             var mf = tempGO.AddComponent<MeshFilter>();
             mf.sharedMesh = insert.mesh;
             var mc = tempGO.AddComponent<MeshCollider>();
             mc.sharedMesh = insert.mesh;
 
-            Bounds worldAABB = new Bounds(meshPos + rot * (meshBounds.center * meshScale), Vector3.zero);
+            Bounds worldAABB = new Bounds(meshPos + rot * Vector3.Scale(meshBounds.center, meshScale), Vector3.zero);
             for (int i = 0; i < 8; i++)
             {
                 Vector3 corner = meshBounds.center + Vector3.Scale(meshBounds.extents,
                     new Vector3((i & 1) != 0 ? 1f : -1f,
                                 (i & 2) != 0 ? 1f : -1f,
                                 (i & 4) != 0 ? 1f : -1f));
-                worldAABB.Encapsulate(meshPos + rot * (corner * meshScale));
+                worldAABB.Encapsulate(meshPos + rot * Vector3.Scale(corner, meshScale));
             }
 
             Vector3 aabbCenter = worldAABB.center;
@@ -2804,7 +3797,7 @@ namespace Jibbers.MapTools
             float halfSizeZ = worldAABB.extents.z;
 
             float rayHeight = worldAABB.max.y + 100f;
-            float maxDist   = worldAABB.size.y + 200f;
+            float maxDist = worldAABB.size.y + 200f;
             float terrainBaseY = terrain.transform.position.y;
             float terrainSizeY = data.size.y;
 
@@ -2821,7 +3814,8 @@ namespace Jibbers.MapTools
                         aabbCenter.z + v * halfSizeZ);
 
                     float h = 0f;
-                    if (mc.Raycast(new Ray(origin, Vector3.down), out RaycastHit hit, maxDist))
+                    if (mc.Raycast(new Ray(origin, Vector3.down), out RaycastHit hit, maxDist)
+                        && hit.normal.y > 0.02f)
                     {
                         h = (hit.point.y - terrainBaseY) / terrainSizeY;
                         h = Mathf.Max(h, 0.0001f);
@@ -2832,20 +3826,31 @@ namespace Jibbers.MapTools
 
             DestroyImmediate(tempGO);
 
+            RemoveSilhouetteDips(pixels, bakeRes);
+
             depthTex.SetPixels(pixels);
             depthTex.Apply();
 
-            float idxPerWorldX = (resX - 1) / data.size.x;
-            float idxPerWorldZ = (resY - 1) / data.size.z;
-            int stampPixelsX = Mathf.CeilToInt(halfSizeX * 2f * idxPerWorldX);
-            int stampPixelsZ = Mathf.CeilToInt(halfSizeZ * 2f * idxPerWorldZ);
-            var hmCenter = WorldToHeightmapCoord(aabbCenter);
-            int hmCX = hmCenter.x;
-            int hmCY = hmCenter.y;
-            int minX = Mathf.Max(hmCX - stampPixelsX / 2, 0);
-            int minY = Mathf.Max(hmCY - stampPixelsZ / 2, 0);
-            int sizeX = Mathf.Min(stampPixelsX, resX - minX);
-            int sizeY = Mathf.Min(stampPixelsZ, resY - minY);
+            Vector3 terrainPos = terrain.transform.position;
+            float pxSizeX = data.size.x / (resX - 1);
+            float pxSizeZ = data.size.z / (resY - 1);
+            float aabbMinX = aabbCenter.x - halfSizeX;
+            float aabbMinZ = aabbCenter.z - halfSizeZ;
+            float spanX = Mathf.Max(halfSizeX * 2f, 1e-4f);
+            float spanZ = Mathf.Max(halfSizeZ * 2f, 1e-4f);
+            float texPerWorld = bakeRes - 1;
+            var meshTexMap = new Vector4(
+                pxSizeX / spanX * texPerWorld,
+                (terrainPos.x - aabbMinX) / spanX * texPerWorld,
+                pxSizeZ / spanZ * texPerWorld,
+                (terrainPos.z - aabbMinZ) / spanZ * texPerWorld);
+
+            int minX = Mathf.Clamp(Mathf.CeilToInt((aabbMinX - terrainPos.x) / pxSizeX), 0, resX - 1);
+            int maxX = Mathf.Clamp(Mathf.FloorToInt((aabbMinX + spanX - terrainPos.x) / pxSizeX), 0, resX - 1);
+            int minY = Mathf.Clamp(Mathf.CeilToInt((aabbMinZ - terrainPos.z) / pxSizeZ), 0, resY - 1);
+            int maxY = Mathf.Clamp(Mathf.FloorToInt((aabbMinZ + spanZ - terrainPos.z) / pxSizeZ), 0, resY - 1);
+            int sizeX = Mathf.Max(0, maxX - minX + 1);
+            int sizeY = Mathf.Max(0, maxY - minY + 1);
 
             if (curveBakeBuffer == null)
             {
@@ -2871,9 +3876,12 @@ namespace Jibbers.MapTools
 
             terrainEditShader.SetTexture(meshStampKernel, "Heightmap", heightRT);
             terrainEditShader.SetTexture(meshStampKernel, "MeshDepthTex", depthTex);
-            terrainEditShader.SetInts("stampMin",  minX, minY);
+            terrainEditShader.SetInts("stampMin", minX, minY);
             terrainEditShader.SetInts("stampSize", sizeX, sizeY);
+            terrainEditShader.SetVector("meshTexMap", meshTexMap);
+            terrainEditShader.SetInt("meshDepthRes", bakeRes);
             terrainEditShader.SetFloat("stampFalloff", insert.blendFalloff);
+            terrainEditShader.SetInt("stampOnlyAbove", insert.onlyAboveTerrain ? 1 : 0);
             terrainEditShader.SetInt("res", resX);
 
             int groups = Mathf.CeilToInt(resX / 8f);
@@ -2912,7 +3920,7 @@ namespace Jibbers.MapTools
             var pixels = tex.GetPixels();
 
             Vector2 a = HeightmapToMaskPixel(insert.startX, insert.startY, maskW, maskH);
-            Vector2 b = HeightmapToMaskPixel(insert.endX,   insert.endY,   maskW, maskH);
+            Vector2 b = HeightmapToMaskPixel(insert.endX, insert.endY, maskW, maskH);
 
             Vector2 dirVec = b - a;
             if (dirVec.sqrMagnitude < 1e-4f) return;
@@ -2920,7 +3928,7 @@ namespace Jibbers.MapTools
             Vector2 dir = dirVec / lenMask;
             Vector2 perp = new Vector2(-dir.y, dir.x);
 
-            float hToMask = (float) maskW / (resX - 1);
+            float hToMask = (float)maskW / (resX - 1);
             float widthMask = insert.width * hToMask;
             float halfWidthMask = widthMask * 0.5f;
 
@@ -2933,9 +3941,9 @@ namespace Jibbers.MapTools
             float minY = Mathf.Min(a.y, b.y) - halfWidthMask;
             float maxY = Mathf.Max(a.y, b.y) + halfWidthMask;
 
-            int px0 = Mathf.Max(0,         Mathf.FloorToInt(minX));
+            int px0 = Mathf.Max(0, Mathf.FloorToInt(minX));
             int px1 = Mathf.Min(maskW - 1, Mathf.CeilToInt(maxX));
-            int py0 = Mathf.Max(0,         Mathf.FloorToInt(minY));
+            int py0 = Mathf.Max(0, Mathf.FloorToInt(minY));
             int py1 = Mathf.Min(maskH - 1, Mathf.CeilToInt(maxY));
 
             for (int py = py0; py <= py1; py++)
@@ -2952,7 +3960,7 @@ namespace Jibbers.MapTools
                     float ct = (across + halfWidthMask) / widthMask;
 
                     float lengthVal = EvalCurveRepeated(insert.lengthCurve, along, insert.repeatScaling, insert.repeats);
-                    float crossVal  = insert.crossSectionCurve.Evaluate(ct);
+                    float crossVal = insert.crossSectionCurve.Evaluate(ct);
                     float cov = Mathf.Clamp01(lengthVal * crossVal * insert.coverage);
                     if (cov <= 0f) continue;
 
@@ -2994,7 +4002,7 @@ namespace Jibbers.MapTools
             {
                 UnityEditor.Undo.RecordObject(mat, "Enable Powder Layer");
                 if (mat.HasProperty("_SnowMask4Channel")) mat.SetFloat("_SnowMask4Channel", 1f);
-                if (mat.HasProperty("_ThirdFromAlpha"))    mat.SetFloat("_ThirdFromAlpha", 1f);
+                if (mat.HasProperty("_ThirdFromAlpha")) mat.SetFloat("_ThirdFromAlpha", 1f);
                 UnityEditor.EditorUtility.SetDirty(mat);
             }
 #endif
@@ -3002,8 +4010,8 @@ namespace Jibbers.MapTools
 
         Vector2 HeightmapToMaskPixel(int hx, int hy, int maskW, int maskH)
         {
-            float u = (float) hx / (resX - 1);
-            float v = (float) hy / (resY - 1);
+            float u = (float)hx / (resX - 1);
+            float v = (float)hy / (resY - 1);
             return new Vector2(u * maskW, (1f - v) * maskH);
         }
 
@@ -3051,8 +4059,8 @@ namespace Jibbers.MapTools
 
             int sx0 = Mathf.Clamp(insert.srcStartX, 0, srcRes - 1);
             int sy0 = Mathf.Clamp(insert.srcStartY, 0, srcRes - 1);
-            int sw  = Mathf.Clamp(insert.srcSizeX,  1, srcRes - sx0);
-            int sh  = Mathf.Clamp(insert.srcSizeY,  1, srcRes - sy0);
+            int sw = Mathf.Clamp(insert.srcSizeX, 1, srcRes - sx0);
+            int sh = Mathf.Clamp(insert.srcSizeY, 1, srcRes - sy0);
 
             float srcPxX = srcData.size.x / (srcRes - 1);
             float srcPxZ = srcData.size.z / (srcRes - 1);
@@ -3074,7 +4082,7 @@ namespace Jibbers.MapTools
             float dstBaseY = terrain.transform.position.y;
             float srcSizeY = srcData.size.y;
             float dstSizeY = dstData.size.y;
-            float ho   = insert.heightOffset;
+            float ho = insert.heightOffset;
             float fall = insert.blendFalloff;
             bool convert = Mathf.Abs(srcSizeY - dstSizeY) > 0.001f
                 || Mathf.Abs(srcBaseY - dstBaseY) > 0.001f
@@ -3107,8 +4115,8 @@ namespace Jibbers.MapTools
                     float w = 1f;
                     if (fall > 0)
                     {
-                        float uX = (dw <= 1) ? 0.5f : (float) x / (dw - 1);
-                        float uY = (dh <= 1) ? 0.5f : (float) y / (dh - 1);
+                        float uX = (dw <= 1) ? 0.5f : (float)x / (dw - 1);
+                        float uY = (dh <= 1) ? 0.5f : (float)y / (dh - 1);
                         float edge = Mathf.Min(
                             Mathf.Min(flushX0 ? 1f : uX, flushX1 ? 1f : 1f - uX),
                             Mathf.Min(flushY0 ? 1f : uY, flushY1 ? 1f : 1f - uY));
@@ -3157,10 +4165,10 @@ namespace Jibbers.MapTools
             float maskStepX = (terrain.terrainData.size.x / (dstRes - 1)) / (insert.sourceTerrain.terrainData.size.x / (srcRes - 1));
             float maskStepZ = (terrain.terrainData.size.z / (dstRes - 1)) / (insert.sourceTerrain.terrainData.size.z / (srcRes - 1));
 
-            float u0 = (float) dx0 / (dstRes - 1);
-            float u1 = (float) (dx0 + dw - 1) / (dstRes - 1);
-            float v0 = (float) dy0 / (dstRes - 1);
-            float v1 = (float) (dy0 + dh - 1) / (dstRes - 1);
+            float u0 = (float)dx0 / (dstRes - 1);
+            float u1 = (float)(dx0 + dw - 1) / (dstRes - 1);
+            float v0 = (float)dy0 / (dstRes - 1);
+            float v1 = (float)(dy0 + dh - 1) / (dstRes - 1);
 
             int px0 = Mathf.Clamp(Mathf.RoundToInt(u0 * dmw), 0, dmw - 1);
             int px1 = Mathf.Clamp(Mathf.RoundToInt(u1 * dmw), 0, dmw - 1);
@@ -3175,7 +4183,7 @@ namespace Jibbers.MapTools
 
             for (int py = py0; py <= py1; py++)
             {
-                float v = 1f - (float) py / dmh;
+                float v = 1f - (float)py / dmh;
                 float fy = Mathf.Clamp01((v - v0) / Mathf.Max(1e-6f, v1 - v0));
                 float sySample = Mathf.Min(fy * (dh - 1) * maskStepZ, sh - 1);
                 if (insert.mirrorZ) sySample = (sh - 1) - sySample;
@@ -3184,7 +4192,7 @@ namespace Jibbers.MapTools
 
                 for (int px = px0; px <= px1; px++)
                 {
-                    float u = (float) px / dmw;
+                    float u = (float)px / dmw;
                     float fx = Mathf.Clamp01((u - u0) / Mathf.Max(1e-6f, u1 - u0));
                     float sxSample = Mathf.Min(fx * (dw - 1) * maskStepX, sw - 1);
                     if (insert.mirrorX) sxSample = (sw - 1) - sxSample;

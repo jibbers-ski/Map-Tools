@@ -238,17 +238,28 @@ namespace Jibbers.MapTools
             t.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
         }
 
-        public static bool TryGetRoute(Transform root, List<Vector3> route)
+        public static float PieceScale(Component piece) => piece.transform.localScale.y;
+
+        public static LiftMast PickMast(LiftMast defaultMast, IReadOnlyList<LiftMast> variants, string variantName)
+        {
+            if(!string.IsNullOrEmpty(variantName) && variants != null)
+                foreach(var variant in variants)
+                    if(variant && variant.name == variantName)
+                        return variant;
+            return defaultMast;
+        }
+
+        public static bool TryGetRoute(Transform root, List<Vector3> route, float pieceScale = 1f)
         {
             route.Clear();
             var anchors = new List<CableAnchor>();
-            AppendChain(root, anchors);
+            AppendChain(root, anchors, pieceScale);
             foreach(var anchor in anchors)
                 route.Add(anchor.Position);
             return route.Count >= 2;
         }
 
-        static void AppendChain(Transform root, List<CableAnchor> anchors)
+        static void AppendChain(Transform root, List<CableAnchor> anchors, float pieceScale)
         {
             if(!root)
                 return;
@@ -261,14 +272,14 @@ namespace Jibbers.MapTools
                 if(child.TryGetComponent(out LiftCableWheel wheel))
                 {
                     arc.Clear();
-                    wheel.AppendArc(arc);
+                    wheel.AppendArc(arc, pieceScale);
                     foreach(var p in arc)
                         anchors.Add(CableAnchor.Fixed(p));
                 }
                 else if(child.TryGetComponent(out LiftCableSlot slot))
                 {
-                    float min = Mathf.Min(slot.min, slot.max);
-                    float max = Mathf.Max(slot.min, slot.max);
+                    float min = Mathf.Min(slot.min, slot.max) * pieceScale;
+                    float max = Mathf.Max(slot.min, slot.max) * pieceScale;
                     anchors.Add(new CableAnchor { origin = child.position, axis = child.up, min = min, max = max, offset = Mathf.Clamp(0f, min, max) });
                 }
                 else
@@ -283,8 +294,8 @@ namespace Jibbers.MapTools
 
             var baseRoute = new List<Vector3>();
             var topRoute = new List<Vector3>();
-            bool baseChain = TryGetRoute(baseStation.cablePath, baseRoute);
-            bool topChain = TryGetRoute(topStation.cablePath, topRoute);
+            bool baseChain = TryGetRoute(baseStation.cablePath, baseRoute, PieceScale(baseStation));
+            bool topChain = TryGetRoute(topStation.cablePath, topRoute, PieceScale(topStation));
             if(!baseChain && (!baseStation.inPoint || !baseStation.outPoint))
                 return null;
             if(!topChain && (!topStation.inPoint || !topStation.outPoint))
@@ -294,14 +305,14 @@ namespace Jibbers.MapTools
             if(masts != null)
                 foreach(var mast in masts)
                     if(mast)
-                        AppendChain(mast.upPath, upAnchors);
+                        AppendChain(mast.upPath, upAnchors, PieceScale(mast));
             upAnchors.Add(CableAnchor.Fixed(topChain ? topRoute[0] : topStation.inPoint.position));
 
             var downAnchors = new List<CableAnchor> { CableAnchor.Fixed(topChain ? topRoute[^1] : topStation.outPoint.position) };
             if(masts != null)
                 for(int i = masts.Count - 1; i >= 0; i--)
                     if(masts[i])
-                        AppendChain(masts[i].downPath, downAnchors);
+                        AppendChain(masts[i].downPath, downAnchors, PieceScale(masts[i]));
             downAnchors.Add(CableAnchor.Fixed(baseChain ? baseRoute[0] : baseStation.inPoint.position));
 
             var up = SolveStrand(upAnchors, slack);

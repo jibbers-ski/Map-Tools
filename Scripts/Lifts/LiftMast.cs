@@ -12,14 +12,14 @@ namespace Jibbers.MapTools
 
         void OnDrawGizmosSelected()
         {
-            DrawPath(upPath, MoreColors.JibbersOrange);
-            DrawPath(downPath, MoreColors.Azure);
+            DrawPath(upPath, MoreColors.JibbersOrange, LiftGeometry.PieceScale(this));
+            DrawPath(downPath, MoreColors.Azure, LiftGeometry.PieceScale(this));
         }
 
-        static void DrawPath(Transform root, Color color)
+        static void DrawPath(Transform root, Color color, float pieceScale)
         {
             var route = new List<Vector3>();
-            LiftGeometry.TryGetRoute(root, route);
+            LiftGeometry.TryGetRoute(root, route, pieceScale);
             Gizmos.color = color;
             for(int i = 0; i < route.Count; i++)
             {

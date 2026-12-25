@@ -417,7 +417,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: dfd
   forceUniformScale: 0
 --- !u!1 &7028449787352901161

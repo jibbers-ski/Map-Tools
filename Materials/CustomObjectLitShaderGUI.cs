@@ -90,6 +90,56 @@ namespace Jibbers.MapTools
             if (BeginFeature(props, "Moving Parts", "Spins, swings or bobs parts that were baked into the mesh with the Moving Parts Baker component. Runs entirely on the GPU.", "_UseMovingParts", "_MOVING_PARTS"))
                 DrawMovingParts(editor, props);
             EditorGUILayout.EndVertical();
+
+            EditorGUILayout.Space(4);
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            if (BeginFeature(props, "Flex", "Bends and swings back when riders touch it (trees, bushes, gate poles, nets, flags). Visual only - it never pushes the rider.", "_UseFlex", "_FLEX"))
+                DrawFlex(editor, props);
+            EditorGUILayout.EndVertical();
+        }
+
+        static void DrawFlex(MaterialEditor editor, MaterialProperty[] props)
+        {
+            var shape = FindProperty("_FlexShape", props);
+
+            EditorGUI.indentLevel++;
+            editor.ShaderProperty(shape, new GUIContent("Shape", "Hinge: the whole object tips over around a point above its pivot (gate poles, flags, saplings). Soft: every part follows the touch on its own (branches, bushes, nets)."));
+
+            EditorGUILayout.Space(4);
+            EditorGUILayout.LabelField("Bounce", EditorStyles.miniBoldLabel);
+            editor.ShaderProperty(FindProperty("_FlexFrequency", props), new GUIContent("Frequency", "Swings per second after a touch. Stiff poles 3-4, branches 1-2, heavy nets below 1."));
+            editor.ShaderProperty(FindProperty("_FlexDamping", props),   new GUIContent("Damping", "How fast the swinging dies down. Low = wobbles for a long time, high = settles almost at once."));
+            editor.ShaderProperty(FindProperty("_FlexStrength", props),  new GUIContent("Strength", "How strongly a touch moves it. 0 = does not react."));
+
+            EditorGUILayout.Space(4);
+            if (shape.floatValue < 0.5f)
+            {
+                EditorGUILayout.LabelField("Hinge", EditorStyles.miniBoldLabel);
+                editor.ShaderProperty(FindProperty("_FlexMaxAngle", props),    new GUIContent("Max Angle", "Largest tilt in degrees."));
+                editor.ShaderProperty(FindProperty("_FlexHingeHeight", props), new GUIContent("Hinge Height", "Meters above the object pivot where it starts to bend. Everything below stays rigid."));
+                editor.ShaderProperty(FindProperty("_FlexLength", props),      new GUIContent("Length", "Meters from the hinge to the tip. Riders passing above the tip do not touch it."));
+                editor.ShaderProperty(FindProperty("_FlexCurve", props),       new GUIContent("Curve", "0 = tips over as a stiff stick, 1 = bends more toward the tip."));
+                editor.ShaderProperty(FindProperty("_FlexWhip", props),        new GUIContent("Whip", "Seconds the tip lags behind the base, which makes it whip."));
+            }
+            else
+            {
+                EditorGUILayout.LabelField("Soft", EditorStyles.miniBoldLabel);
+                editor.ShaderProperty(FindProperty("_FlexMaxDistance", props), new GUIContent("Max Distance", "Largest sideways movement in meters."));
+                editor.ShaderProperty(FindProperty("_FlexDroop", props),       new GUIContent("Droop", "How much a pushed part also sinks down, like a bent branch."));
+                editor.ShaderProperty(FindProperty("_FlexBranchLength", props), new GUIContent("Branch Length", "For trees and bushes that grow outward from the pivot: length of the longest branch in meters. A touch anywhere along a branch then moves the whole branch, more toward its tip. 0 = only the touched spot moves (nets, flags)."));
+                EditorGUILayout.LabelField("Height Ramp", EditorStyles.miniBoldLabel);
+                editor.ShaderProperty(FindProperty("_FlexHeightStart", props), new GUIContent("Start", "Meters above the object pivot where movement begins. Everything below stays planted."));
+                editor.ShaderProperty(FindProperty("_FlexHeightEnd", props),   new GUIContent("End", "Meters above the object pivot where movement reaches full strength. Same as Start or lower = no height ramp."));
+                EditorGUILayout.LabelField("Radial Ramp", EditorStyles.miniBoldLabel);
+                editor.ShaderProperty(FindProperty("_FlexRadialStart", props), new GUIContent("Start", "Meters sideways from the object pivot where movement begins, roughly the trunk radius."));
+                editor.ShaderProperty(FindProperty("_FlexRadialEnd", props),   new GUIContent("End", "Meters sideways from the object pivot where movement reaches full strength. Same as Start or lower = no radial ramp."));
+            }
+
+            EditorGUILayout.Space(4);
+            if (GUILayout.Button(new GUIContent("Poke", "Pushes every Flex object in the Scene view sideways once, so you can see this material bounce without the game.")))
+                FlexPreview.Poke();
+            EditorGUILayout.HelpBox("All distances are world meters measured from the object pivot. Flex objects are never merged with their neighbours on import, because each one needs its own pivot.", MessageType.None);
+            EditorGUI.indentLevel--;
         }
 
         static void DrawMovingParts(MaterialEditor editor, MaterialProperty[] props)
@@ -241,6 +291,7 @@ namespace Jibbers.MapTools
             ApplyKeyword(material, "_LIQUID", material.GetFloat("_UseLiquid") > 0.5f);
             ApplyKeyword(material, "_WIND_SWAY", material.GetFloat("_UseWindSway") > 0.5f);
             ApplyKeyword(material, "_MOVING_PARTS", material.GetFloat("_UseMovingParts") > 0.5f);
+            ApplyKeyword(material, "_FLEX", material.GetFloat("_UseFlex") > 0.5f);
         }
 
         public static void DrawReadWriteWarning(MaterialProperty texProp)

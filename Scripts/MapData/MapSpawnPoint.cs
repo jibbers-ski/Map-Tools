@@ -11,13 +11,14 @@ namespace Jibbers.MapTools
     public class MapSpawnPoint : MonoBehaviour
     {
 
+        public bool onFoot;
         public bool forwardVelocity;
         public float speedKmh = 36f;
         public Vector3 velocity;
 
         public Vector3 GetVelocity()
         {
-            return forwardVelocity ? transform.forward * (speedKmh / 3.6f) : velocity;
+            return onFoot ? Vector3.zero : forwardVelocity ? transform.forward * (speedKmh / 3.6f) : velocity;
         }
 
         void OnDrawGizmos()
@@ -72,14 +73,19 @@ namespace Jibbers.MapTools
             serializedObject.Update();
             var sp = (MapSpawnPoint) target;
 
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("forwardVelocity"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("onFoot"), new GUIContent("On Foot", "Players spawn here walking, standing still, with their skis or board on the back"));
 
-            if (sp.forwardVelocity)
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("speedKmh"), new GUIContent("Speed (kph)"));
-            else
+            if (!sp.onFoot)
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("velocity"));
-                EditorGUILayout.LabelField("Speed", $"{sp.velocity.magnitude * 3.6f:F1} kph");
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("forwardVelocity"));
+
+                if (sp.forwardVelocity)
+                    EditorGUILayout.PropertyField(serializedObject.FindProperty("speedKmh"), new GUIContent("Speed (kph)"));
+                else
+                {
+                    EditorGUILayout.PropertyField(serializedObject.FindProperty("velocity"));
+                    EditorGUILayout.LabelField("Speed", $"{sp.velocity.magnitude * 3.6f:F1} kph");
+                }
             }
 
             serializedObject.ApplyModifiedProperties();
@@ -207,6 +213,7 @@ namespace Jibbers.MapTools
         public Vector3 position;
         public Vector3 rotation;
         public Vector3 velocity;
+        public bool onFoot;
 
         public SpawnPointData() {}
         public SpawnPointData(MapSpawnPoint spawnPoint)
@@ -215,9 +222,16 @@ namespace Jibbers.MapTools
             position = spawnPoint.transform.position;
             rotation = Quaternion.LookRotation(spawnPoint.transform.forward).eulerAngles;
             velocity = spawnPoint.GetVelocity();
+            onFoot = spawnPoint.onFoot;
         }
 
         public void Serialize(ISerializer serializer)
+        {
+            SerializePose(serializer);
+            onFoot = serializer.SerializeOptionalBool("on-foot", onFoot);
+        }
+
+        public void SerializePose(ISerializer serializer)
         {
             name = serializer.SerializeString("name", name);
             position = serializer.SerializeVector3("position", position);

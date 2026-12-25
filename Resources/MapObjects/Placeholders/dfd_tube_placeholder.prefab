@@ -324,7 +324,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: blue
-    optionsString: blue, red, green, pink, cyan, orange
+    optionsString: blue, red, green, pink, cyan, orange, christmas
   id: dfd_tube
   forceUniformScale: 0
 --- !u!43 &5908142019407725202

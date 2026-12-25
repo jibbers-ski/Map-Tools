@@ -28,6 +28,15 @@ namespace Jibbers.MapTools
             return CatmullRom(p0, p1, p2, p3, u);
         }
 
+        public static Vector3 GetPoint(IList<Vector3> points, int seg, float u)
+        {
+            Vector3 p1 = points[seg];
+            Vector3 p2 = points[seg + 1];
+            Vector3 p0 = seg > 0 ? points[seg - 1] : p1 * 2f - p2;
+            Vector3 p3 = seg + 2 < points.Count ? points[seg + 2] : p2 * 2f - p1;
+            return CatmullRom(p0, p1, p2, p3, u);
+        }
+
         static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float u)
         {
             float t0 = 0f;

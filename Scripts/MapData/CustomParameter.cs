@@ -128,10 +128,12 @@ public class CustomParameterDrawer : UnityEditor.PropertyDrawer
             {
                 var stringProp = property.FindPropertyRelative("stringValue");
                 var color = ColorUtility.TryParseHtmlString(stringProp.stringValue, out var parsed) ? parsed : Color.white;
+                UnityEditor.EditorGUI.showMixedValue = stringProp.hasMultipleDifferentValues;
                 UnityEditor.EditorGUI.BeginChangeCheck();
                 color = UnityEditor.EditorGUI.ColorField(valueRect, GUIContent.none, color, true, false, false);
                 if (UnityEditor.EditorGUI.EndChangeCheck())
                     stringProp.stringValue = "#" + ColorUtility.ToHtmlStringRGB(color);
+                UnityEditor.EditorGUI.showMixedValue = false;
                 break;
             }
             case CustomParameterType.Selection:
@@ -177,9 +179,12 @@ public class CustomParameterDrawer : UnityEditor.PropertyDrawer
         {
             int currentIdx = Array.IndexOf(options, stringProp.stringValue);
             if (currentIdx < 0) currentIdx = 0;
+            UnityEditor.EditorGUI.showMixedValue = stringProp.hasMultipleDifferentValues;
+            UnityEditor.EditorGUI.BeginChangeCheck();
             int newIdx = UnityEditor.EditorGUI.Popup(rect, currentIdx, options);
-            if (newIdx >= 0 && newIdx < options.Length)
+            if ((UnityEditor.EditorGUI.EndChangeCheck() || !stringProp.hasMultipleDifferentValues) && newIdx >= 0 && newIdx < options.Length)
                 stringProp.stringValue = options[newIdx];
+            UnityEditor.EditorGUI.showMixedValue = false;
         }
         else
         {

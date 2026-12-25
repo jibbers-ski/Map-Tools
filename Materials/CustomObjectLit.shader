@@ -70,6 +70,24 @@ Shader "Custom/CustomObjectLit"
         _MoveAutoSpeed ("Motion Auto Speed", Float) = 0
         _MoveDrive ("Motion Drive", Float) = 0
 
+        [HideInInspector] _UseFlex ("__use_flex", Float) = 0
+        [Enum(Hinge,0,Soft,1)] _FlexShape ("Flex Shape", Float) = 1
+        _FlexFrequency ("Flex Frequency", Range(0.2,10)) = 1.5
+        _FlexDamping ("Flex Damping", Range(0.02,0.95)) = 0.2
+        _FlexStrength ("Flex Strength", Range(0,4)) = 1
+        _FlexMaxAngle ("Flex Max Angle", Range(0,90)) = 60
+        _FlexHingeHeight ("Flex Hinge Height", Float) = 0
+        _FlexLength ("Flex Length", Float) = 2
+        _FlexCurve ("Flex Curve", Range(0,1)) = 0.5
+        _FlexWhip ("Flex Whip", Range(0,0.2)) = 0.03
+        _FlexMaxDistance ("Flex Max Distance", Range(0,2)) = 0.35
+        _FlexDroop ("Flex Droop", Range(0,1)) = 0.3
+        _FlexHeightStart ("Flex Height Start", Float) = 0
+        _FlexHeightEnd ("Flex Height End", Float) = 1
+        _FlexRadialStart ("Flex Radial Start", Float) = 0
+        _FlexRadialEnd ("Flex Radial End", Float) = 0
+        _FlexBranchLength ("Flex Branch Length", Float) = 0
+
         [Space(10)]
         _UvScroll ("UV Scroll", Vector) = (0,0,0,0)
         _EmissionPulse ("Emission Pulse", Range(0,1)) = 0
@@ -133,11 +151,30 @@ Shader "Custom/CustomObjectLit"
                 float _WindCrossSway;
                 float _MoveAutoSpeed;
                 float _MoveDrive;
+                float _FlexShape;
+                float _FlexFrequency;
+                float _FlexDamping;
+                float _FlexStrength;
+                float _FlexMaxAngle;
+                float _FlexHingeHeight;
+                float _FlexLength;
+                float _FlexCurve;
+                float _FlexWhip;
+                float _FlexMaxDistance;
+                float _FlexDroop;
+                float _FlexHeightStart;
+                float _FlexHeightEnd;
+                float _FlexRadialStart;
+                float _FlexRadialEnd;
+                float _FlexBranchLength;
                 float4 _UvScroll;
                 float _EmissionPulse;
                 float _EmissionPulseSpeed;
                 float _EmissionFlicker;
+                float _ZWrite;
             CBUFFER_END
+
+            #include "Packages/fun.jibbers.map-tools/Materials/Flex.hlsl"
 
             float3 WindSwayOffset(float3 positionWS, float3 positionOS)
             {
@@ -253,9 +290,11 @@ Shader "Custom/CustomObjectLit"
             #pragma multi_compile_local _ _LIQUID
             #pragma multi_compile_local_vertex _ _WIND_SWAY
             #pragma multi_compile_local_vertex _ _MOVING_PARTS
+            #pragma multi_compile_local_vertex _ _FLEX
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Debug/Debugging3D.hlsl"
+            #include "Packages/fun.jibbers.map-tools/Materials/AtmosphericFog.hlsl"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -359,6 +398,13 @@ Shader "Custom/CustomObjectLit"
                     posInputs.positionCS = TransformWorldToHClip(posInputs.positionWS);
                     normInputs.normalWS  = MovingPartsRotate(normInputs.normalWS, input.uv3, input.uv4, input.color);
                     normInputs.tangentWS = MovingPartsRotate(normInputs.tangentWS, input.uv3, input.uv4, input.color);
+                #endif
+
+                #if defined(_FLEX)
+                    FlexBend flexBend = ApplyFlex(posInputs.positionWS);
+                    posInputs.positionCS = TransformWorldToHClip(posInputs.positionWS);
+                    normInputs.normalWS  = FlexRotate(normInputs.normalWS, flexBend);
+                    normInputs.tangentWS = FlexRotate(normInputs.tangentWS, flexBend);
                 #endif
 
                 #if defined(_WIND_SWAY)
@@ -479,7 +525,10 @@ Shader "Custom/CustomObjectLit"
                         return debugColor;
                 #endif
 
-                return UniversalFragmentPBR(inputData, surfaceData);
+                half4 litColor = UniversalFragmentPBR(inputData, surfaceData);
+                if (_ZWrite < 0.5)
+                    litColor.rgb = ApplyAtmosphericFog(litColor.rgb, input.positionWS);
+                return litColor;
             }
             ENDHLSL
         }
@@ -505,6 +554,7 @@ Shader "Custom/CustomObjectLit"
             #pragma multi_compile_local _ _ALPHATEST_ON
             #pragma multi_compile_local_vertex _ _WIND_SWAY
             #pragma multi_compile_local_vertex _ _MOVING_PARTS
+            #pragma multi_compile_local_vertex _ _FLEX
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -540,11 +590,14 @@ Shader "Custom/CustomObjectLit"
 
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap) + _UvScroll.xy * _Time.y;
 
-                #if defined(_WIND_SWAY) || defined(_MOVING_PARTS)
+                #if defined(_WIND_SWAY) || defined(_MOVING_PARTS) || defined(_FLEX)
                     #if defined(_MOVING_PARTS)
                         float3 positionWS = MovingPartsPosition(input.positionOS.xyz, input.uv2, input.uv3, input.uv4, input.color);
                     #else
                         float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                    #endif
+                    #if defined(_FLEX)
+                        ApplyFlex(positionWS);
                     #endif
                     #if defined(_WIND_SWAY)
                         positionWS += WindSwayOffset(positionWS, input.positionOS.xyz);
@@ -599,6 +652,7 @@ Shader "Custom/CustomObjectLit"
             #pragma multi_compile_local _ _ALPHATEST_ON
             #pragma multi_compile_local_vertex _ _WIND_SWAY
             #pragma multi_compile_local_vertex _ _MOVING_PARTS
+            #pragma multi_compile_local_vertex _ _FLEX
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -633,11 +687,14 @@ Shader "Custom/CustomObjectLit"
 
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap) + _UvScroll.xy * _Time.y;
 
-                #if defined(_WIND_SWAY) || defined(_MOVING_PARTS)
+                #if defined(_WIND_SWAY) || defined(_MOVING_PARTS) || defined(_FLEX)
                     #if defined(_MOVING_PARTS)
                         float3 positionWS = MovingPartsPosition(input.positionOS.xyz, input.uv2, input.uv3, input.uv4, input.color);
                     #else
                         float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                    #endif
+                    #if defined(_FLEX)
+                        ApplyFlex(positionWS);
                     #endif
                     #if defined(_WIND_SWAY)
                         positionWS += WindSwayOffset(positionWS, input.positionOS.xyz);

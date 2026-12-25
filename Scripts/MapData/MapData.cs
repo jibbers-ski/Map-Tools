@@ -30,9 +30,11 @@ namespace Jibbers.MapTools
         public float dayTime;
         public float dayTimeHours = -1;
         public float sunAngle;
+        public string thumbnail;
 
         public Dictionary<string, MeshData> meshLibrary;
         public Dictionary<string, TextureData> textureLibrary;
+        public Dictionary<string, CustomMapObjectMaterialData> materialLibrary;
 
         public bool headerOnly;
 
@@ -72,12 +74,15 @@ namespace Jibbers.MapTools
 
             overrideTime = serializer.SerializeBool("override-time", overrideTime);
             dayTime = serializer.SerializeFloat("day-time", dayTime);
+            thumbnail = serializer.SerializeString("thumbnail", thumbnail ?? "");
             if (serializer.IsReader || dayTimeHours >= 0)
                 dayTimeHours = serializer.SerializeFloat("day-time-hours", dayTimeHours);
             sunAngle = serializer.SerializeFloat("sun-angle", sunAngle);
 
             if(!headerOnly)
             {
+                if (serializer.IsWriter)
+                    BuildMaterialLibrary();
                 serializer.SerializeSerializableArray("chunks", ref chunks, () => new MapTerrainChunkData());
                 serializer.SerializeSerializableArray("spawnpoints", ref spawnPoints, () => new SpawnPointData());
 
@@ -85,6 +90,46 @@ namespace Jibbers.MapTools
                 textureLibrary ??= new Dictionary<string, TextureData>();
                 serializer.SerializeSerializableDict("mesh-library", ref meshLibrary, k => new MeshData(), true);
                 serializer.SerializeSerializableDict("texture-library", ref textureLibrary, k => new TextureData(), true);
+                serializer.SerializeSerializableDict("material-library", ref materialLibrary, k => new CustomMapObjectMaterialData(), true);
+                if (serializer.IsReader)
+                    foreach (var part in AllParts())
+                        part.ResolveMaterials(materialLibrary);
+            }
+        }
+
+        IEnumerable<CustomMapObjectPartData> AllParts()
+        {
+            foreach (var chunk in chunks ?? Array.Empty<MapTerrainChunkData>())
+            {
+                foreach (var customObject in chunk.customObjects ?? Array.Empty<CustomMapObjectData>())
+                    foreach (var part in customObject.parts ?? Array.Empty<CustomMapObjectPartData>())
+                        yield return part;
+                foreach (var prototype in chunk.treePrototypes ?? Array.Empty<TreePrototypeData>())
+                    foreach (var part in prototype.parts ?? Array.Empty<CustomMapObjectPartData>())
+                        yield return part;
+            }
+        }
+
+        void BuildMaterialLibrary()
+        {
+            materialLibrary = new Dictionary<string, CustomMapObjectMaterialData>();
+            var keysByContent = new Dictionary<string, string>();
+            foreach (var part in AllParts())
+            {
+                part.materialRefs = part.materials?.Select(material =>
+                {
+                    var contentWriter = new JsonSerializer { CompactText = true };
+                    contentWriter.Begin(true);
+                    material.Serialize(contentWriter);
+                    string content = (string) contentWriter.Data;
+                    if (!keysByContent.TryGetValue(content, out var key))
+                    {
+                        key = "material-" + materialLibrary.Count;
+                        keysByContent[content] = key;
+                        materialLibrary[key] = material;
+                    }
+                    return key;
+                }).ToArray();
             }
         }
 

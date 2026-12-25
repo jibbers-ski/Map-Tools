@@ -87,7 +87,7 @@ namespace Jibbers.MapTools
                 for (int i = 1; i <= count; i++)
                 {
                     Selection.activeGameObject = src;
-                    EditorApplication.ExecuteMenuItem("Edit/Duplicate");
+                    Unsupported.DuplicateGameObjectsUsingPasteboard();
                     var copy = Selection.activeGameObject;
                     if (copy != null && copy != src)
                         copy.transform.position = basePos + offset * i;

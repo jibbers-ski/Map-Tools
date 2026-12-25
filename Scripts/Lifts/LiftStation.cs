@@ -15,7 +15,7 @@ namespace Jibbers.MapTools
         void OnDrawGizmosSelected()
         {
             var route = new List<Vector3>();
-            if(LiftGeometry.TryGetRoute(cablePath, route))
+            if(LiftGeometry.TryGetRoute(cablePath, route, LiftGeometry.PieceScale(this)))
             {
                 Gizmos.color = MoreColors.Mint;
                 for(int i = 1; i < route.Count; i++)

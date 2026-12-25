@@ -132,6 +132,8 @@ namespace Jibbers.MapTools
                     snowMask2Tex.wrapMode = TextureWrapMode.Clamp;
                     terrain.materialTemplate.SetTexture("_SnowMask2", snowMask2Tex);
                 }
+                if (terrain.materialTemplate.HasProperty("_FlowPassMode"))
+                    terrain.materialTemplate.SetFloat("_FlowPassMode", chunk.snowMask2GroomerPasses ? 1f : 0f);
 
                 ApplyThirdLayer(terrain.materialTemplate, map.version, snowMask2Tex != null);
 
@@ -200,6 +202,7 @@ namespace Jibbers.MapTools
 
                         var cmo = rootGO.AddComponent<CustomMapObject>();
                         cmo.surfaceType      = obj.surfaceType;
+                        cmo.material         = obj.material;
                         cmo.canStabilize     = obj.canStabilize;
                         cmo.canRotate        = obj.canRotate;
                         cmo.canMagnetize     = obj.canMagnetize;
@@ -331,6 +334,7 @@ namespace Jibbers.MapTools
                 newSpawnPoint.transform.position = spawnPoint.position;
                 newSpawnPoint.transform.rotation = Quaternion.Euler(spawnPoint.rotation);
                 newSpawnPoint.velocity = spawnPoint.velocity;
+                newSpawnPoint.onFoot = spawnPoint.onFoot;
             }
 
             var exporter = GetComponent<MapExporter>();

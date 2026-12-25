@@ -41,6 +41,7 @@ namespace Jibbers.MapTools
         public TextureData snowMaskData;
         public bool snowMask4Channel;
         public TextureData snowMask2Data;
+        public bool snowMask2GroomerPasses;
 
         public int repeats;
         public Vector3 repeatOffset;
@@ -69,6 +70,7 @@ namespace Jibbers.MapTools
 
             var mat = chunk.terrain.materialTemplate;
             snowMask4Channel = mat != null && mat.HasProperty("_SnowMask4Channel") && mat.GetFloat("_SnowMask4Channel") > 0.5f;
+            snowMask2GroomerPasses = mat != null && mat.HasProperty("_FlowPassMode") && mat.GetFloat("_FlowPassMode") > 0.5f;
 
             repeats = chunk.repeats;
             repeatOffset = chunk.repeatOffset;
@@ -84,6 +86,7 @@ namespace Jibbers.MapTools
             SerializeTexture(serializer, "snow-mask", ref snowMaskData);
             snowMask4Channel = serializer.SerializeBool("snow-mask-4channel", snowMask4Channel);
             SerializeTexture(serializer, "snow-mask-2", ref snowMask2Data);
+            snowMask2GroomerPasses = serializer.SerializeBool("snow-mask-2-groomer-passes", snowMask2GroomerPasses);
 
             serializer.SerializeSerializableArray("objects", ref objects, () => new MapObjectData());
 

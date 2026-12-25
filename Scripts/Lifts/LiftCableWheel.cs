@@ -10,11 +10,11 @@ namespace Jibbers.MapTools
         public float radius = 0.5f;
         public float arcDegrees = 180f;
 
-        public void AppendArc(List<Vector3> route)
+        public void AppendArc(List<Vector3> route, float pieceScale = 1f)
         {
             var center = transform.position;
             var axis = transform.up;
-            var start = transform.forward * radius;
+            var start = transform.forward * (radius * pieceScale);
             int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(arcDegrees) / LiftGeometry.ArcSampleDegrees), 1, 64);
             for(int s = 0; s <= steps; s++)
                 route.Add(center + Quaternion.AngleAxis(arcDegrees * s / steps, axis) * start);

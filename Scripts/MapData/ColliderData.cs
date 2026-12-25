@@ -6,6 +6,12 @@ namespace Jibbers.MapTools
 
     public enum ColliderShape { Box, Sphere, Capsule, Mesh }
     public enum SurfaceType { Generic, Snow, Jib }
+    public enum SurfaceMaterial { Rail, Rock, Concrete, GrassDirt, Cable, WoodRough, WoodSmooth, PlasticDense, PlasticHollow, SteelDense, SteelHollow }
+
+    public static class SurfaceMaterials
+    {
+        public static bool AllowedOnJibs(this SurfaceMaterial material) => material != SurfaceMaterial.Rock && material != SurfaceMaterial.GrassDirt;
+    }
 
     public class ColliderData : ISerializable
     {
@@ -28,19 +34,19 @@ namespace Jibbers.MapTools
 
         public void Serialize(ISerializer serializer)
         {
-            shape       = (ColliderShape) serializer.SerializeInt("shape", (int) shape);
-            surfaceType = (SurfaceType) serializer.SerializeInt("surface-type", (int) surfaceType);
+            shape       = (ColliderShape) serializer.SerializeOptionalInt("shape", (int) shape);
+            surfaceType = (SurfaceType) serializer.SerializeOptionalInt("surface-type", (int) surfaceType);
 
             localPosition = serializer.SerializeVector3("local-position", localPosition);
-            localRotation = serializer.SerializeVector3("local-rotation", localRotation);
+            localRotation = serializer.SerializeOptionalVector3("local-rotation", localRotation);
             localScale    = serializer.SerializeVector3("local-scale", localScale);
 
-            center    = serializer.SerializeVector3("center", center);
-            size      = serializer.SerializeVector3("size", size);
-            radius    = serializer.SerializeFloat("radius", radius);
-            height    = serializer.SerializeFloat("height", height);
-            direction = serializer.SerializeInt("direction", direction);
-            meshRef   = serializer.SerializeString("mesh-ref", meshRef ?? "");
+            center    = serializer.SerializeOptionalVector3("center", center);
+            size      = serializer.SerializeOptionalVector3("size", size);
+            radius    = serializer.SerializeOptionalFloat("radius", radius);
+            height    = serializer.SerializeOptionalFloat("height", height);
+            direction = serializer.SerializeOptionalInt("direction", direction);
+            meshRef   = serializer.SerializeOptionalString("mesh-ref", meshRef ?? "", "");
         }
 
     }

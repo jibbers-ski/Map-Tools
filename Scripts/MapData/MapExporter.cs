@@ -68,6 +68,14 @@ namespace Jibbers.MapTools
                     EditorGUILayout.PropertyField(iter, new GUIContent("Remix Ids", "The ids this map went through as it was remixed, from the original map to this one, separated by '>'. Filled in by the game."));
 #endif
                 }
+                else if (iter.name == "thumbnail")
+                {
+                    EditorGUILayout.PropertyField(iter, new GUIContent("Thumbnail", "Picture of the map for the game's map list, stored inside the .jbrmap as a small JPG (at most 512x288). Without one the game shows a placeholder."));
+                    EditorGUI.BeginDisabledGroup(SceneView.lastActiveSceneView == null);
+                    if (GUILayout.Button(new GUIContent("Capture From Scene View", "Renders the current Scene View camera at 512x288 into a PNG next to the scene and assigns it here. Capturing again overwrites that PNG.")))
+                        iter.objectReferenceValue = ((MapExporter) target).CaptureThumbnail();
+                    EditorGUI.EndDisabledGroup();
+                }
                 else if (iter.name == "overrideTime")
                 {
                     EditorGUILayout.Space(8);
@@ -373,13 +381,22 @@ namespace Jibbers.MapTools
 
     public class MapExporter : MonoBehaviour
     {
+        const int ThumbnailWidth = 512;
+        const int ThumbnailHeight = 288;
+
         [SerializeField] string mapName = "Cool Map Name";
         [SerializeField] string idOverride;
         [SerializeField] string modVersion = "1.0";
         [SerializeField] string author;
         [SerializeField] string remixAuthors;
         [SerializeField] string remixIds;
+        [SerializeField] Texture2D thumbnail;
         public bool autoExportOnAwake;
+#if !JIBBERS_MAPTOOLS_INTERNAL
+        [HideInInspector]
+#endif
+        [SerializeField, Tooltip("Exports every placeholder, every instance of a Resources/MapObjects prefab, every custom map object and every spawn point in this scene, wherever it sits in the hierarchy. Each one goes to the chunk whose terrain is below it, or the nearest one. Terrains still come from the chunks list.")]
+        bool exportWholeScene;
 
         [Header("Misc")]
         [SerializeField] Vector3 camStartPosition;
@@ -411,6 +428,8 @@ namespace Jibbers.MapTools
 
         void Log(string msg) { if (enableLogs) Debug.Log($"[MapExporter] {msg}"); }
 
+        T[] InScene<T>() where T : Component => gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>()).ToArray();
+
         public void Export(string outputDir = null)
         {
             s_timeMeshPack = 0;
@@ -419,7 +438,7 @@ namespace Jibbers.MapTools
             var sw = System.Diagnostics.Stopwatch.StartNew();
             long phaseStart = 0;
 
-            var spawnPoints = GetComponentsInChildren<MapSpawnPoint>();
+            var spawnPoints = exportWholeScene ? InScene<MapSpawnPoint>() : GetComponentsInChildren<MapSpawnPoint>();
             if(string.IsNullOrEmpty(idOverride))
             {
 #if UNITY_EDITOR
@@ -443,39 +462,81 @@ namespace Jibbers.MapTools
 
             Log($"Exporting '{mapName}' (id: {idOverride}) — {exportChunks.Count} chunk(s), {spawnPoints.Length} spawn point(s)");
 
-            bool hasScaleError = false;
-            foreach (var obj in GetComponentsInChildren<MapObject>())
+            var sceneMapObjects = exportWholeScene ? InScene<MapObject>() : null;
+            var sceneCustomObjects = exportWholeScene ? InScene<CustomMapObject>() : null;
+            var sceneGamePrefabObjects = new List<MapObjectData>();
+            var gamePrefabIdByMapObject = new Dictionary<MapObject, string>();
+
+#if UNITY_EDITOR && JIBBERS_MAPTOOLS_INTERNAL
+            if (exportWholeScene)
             {
-                Vector3 s = obj.transform.lossyScale;
-                if (s.x < 0 || s.y < 0 || s.z < 0)
+                var placeholdersById = new Dictionary<string, MapObject>();
+                foreach (var placeholder in Resources.LoadAll<MapObject>("MapObjects/Placeholders"))
+                    placeholdersById[placeholder.id] = placeholder;
+
+                var exportedRoots = new HashSet<Transform>(sceneMapObjects.Select(m => m.transform));
+                foreach (var t in InScene<Transform>())
                 {
-                    Debug.LogError($"[MapExporter] MapObject '{obj.gameObject.name}' has negative scale {s}. Fix it before exporting.", obj.gameObject);
-                    hasScaleError = true;
-                }
-                if (obj.forceUniformScale && (Mathf.Abs(s.x - s.y) > 0.001f || Mathf.Abs(s.y - s.z) > 0.001f))
-                {
-                    Debug.LogError($"[MapExporter] MapObject '{obj.gameObject.name}' must be scaled uniformly but is {s}. Fix it before exporting.", obj.gameObject);
-                    hasScaleError = true;
-                }
-            }
-            foreach (var obj in GetComponentsInChildren<CustomMapObject>())
-            {
-                foreach (var t in obj.GetComponentsInChildren<Transform>())
-                {
-                    Vector3 s = t.lossyScale;
-                    if (s.x < 0 || s.y < 0 || s.z < 0)
+                    if (!UnityEditor.PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject)) continue;
+                    string prefabPath = UnityEditor.PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(t.gameObject);
+                    if (string.IsNullOrEmpty(prefabPath) || !prefabPath.Contains("/Resources/MapObjects/") || prefabPath.Contains("/Placeholders/")) continue;
+                    if (t.parent != null && t.parent.GetComponentsInParent<Transform>(true).Any(exportedRoots.Contains)) continue;
+
+                    string prefabId = Path.GetFileNameWithoutExtension(prefabPath);
+                    if (t.TryGetComponent(out MapObject mapObjectOnGamePrefab))
                     {
-                        Debug.LogError($"[MapExporter] CustomMapObject '{t.gameObject.name}' (under '{obj.gameObject.name}') has negative scale {s}. Fix it before exporting.", t.gameObject);
-                        hasScaleError = true;
+                        gamePrefabIdByMapObject[mapObjectOnGamePrefab] = prefabId;
+                        continue;
                     }
+                    exportedRoots.Add(t);
+
+                    placeholdersById.TryGetValue(prefabId, out var placeholder);
+                    if (placeholder != null && placeholder.GetComponent<LiftSetup>() != null)
+                    {
+                        Debug.LogWarning($"[MapExporter] Skipping '{t.name}': a lift gets its line from the '{prefabId}' placeholder, the game prefab carries none. Place the placeholder instead.", t.gameObject);
+                        continue;
+                    }
+                    sceneGamePrefabObjects.Add(new MapObjectData
+                    {
+                        id = prefabId,
+                        position = t.position,
+                        rotation = t.rotation.eulerAngles,
+                        scale = t.lossyScale,
+                    });
                 }
             }
-            if (hasScaleError) return;
+#endif
             long validationMs = sw.ElapsedMilliseconds;
             phaseStart = sw.ElapsedMilliseconds;
 
             var meshLibrary    = new Dictionary<string, MeshData>();
             var textureLibrary = new Dictionary<string, TextureData>();
+
+            ILookup<int, MapObjectData> sceneObjectsByChunk = null;
+            ILookup<int, CustomMapObject> sceneCustomObjectsByChunk = null;
+            if (exportWholeScene && exportChunks.Count > 0)
+            {
+                int ChunkIndexAt(Vector3 position)
+                {
+                    int nearestChunk = 0;
+                    float nearestDistance = float.MaxValue;
+                    for (int c = 0; c < exportChunks.Count; c++)
+                    {
+                        Vector3 min = exportChunks[c].terrain.transform.position;
+                        Vector3 size = exportChunks[c].terrain.terrainData.size;
+                        float dx = Mathf.Max(min.x - position.x, 0, position.x - min.x - size.x);
+                        float dz = Mathf.Max(min.z - position.z, 0, position.z - min.z - size.z);
+                        float distance = dx * dx + dz * dz;
+                        if (distance >= nearestDistance) continue;
+                        nearestChunk = c;
+                        nearestDistance = distance;
+                    }
+                    return nearestChunk;
+                }
+                sceneObjectsByChunk = sceneMapObjects.Select(m => new MapObjectData(m) { id = gamePrefabIdByMapObject.TryGetValue(m, out var gamePrefabId) ? gamePrefabId : m.id }).Concat(sceneGamePrefabObjects).ToLookup(o => ChunkIndexAt(o.position));
+                sceneCustomObjectsByChunk = sceneCustomObjects.ToLookup(o => ChunkIndexAt(o.transform.position));
+                Debug.Log($"[MapExporter] Whole scene: {sceneMapObjects.Length} placeholder(s), {sceneGamePrefabObjects.Count} game prefab instance(s), {sceneCustomObjects.Length} custom object(s), {spawnPoints.Length} spawn point(s)");
+            }
 
             var chunkDatas = new MapTerrainChunkData[exportChunks.Count];
             for (int i = 0; i < exportChunks.Count; i++)
@@ -483,11 +544,15 @@ namespace Jibbers.MapTools
                 Log($"Chunk {i}: terrain '{exportChunks[i].terrain.name}', heightmap {exportChunks[i].terrain.terrainData.heightmapResolution}");
                 var metaSw = System.Diagnostics.Stopwatch.StartNew();
                 chunkDatas[i] = new MapTerrainChunkData(exportChunks[i]);
+                if (sceneObjectsByChunk != null)
+                    chunkDatas[i].objects = sceneObjectsByChunk[i].ToArray();
                 s_timeChunkMeta += metaSw.ElapsedMilliseconds;
 
                 var customObjs = new List<CustomMapObjectData>();
-                var found = new HashSet<CustomMapObject>(exportChunks[i].terrain.GetComponentsInChildren<CustomMapObject>());
-                if (exportChunks[i].mapObjectContainer != null)
+                var found = sceneCustomObjectsByChunk != null
+                    ? new HashSet<CustomMapObject>(sceneCustomObjectsByChunk[i])
+                    : new HashSet<CustomMapObject>(exportChunks[i].terrain.GetComponentsInChildren<CustomMapObject>());
+                if (sceneCustomObjectsByChunk == null && exportChunks[i].mapObjectContainer != null)
                     foreach (var o in exportChunks[i].mapObjectContainer.GetComponentsInChildren<CustomMapObject>())
                         found.Add(o);
 
@@ -615,6 +680,7 @@ namespace Jibbers.MapTools
                     customObjs.Add(new CustomMapObjectData
                     {
                         surfaceType      = obj.surfaceType,
+                        material         = obj.material,
                         canStabilize     = obj.canStabilize,
                         canRotate        = obj.canRotate,
                         canMagnetize     = obj.canMagnetize,
@@ -660,6 +726,7 @@ namespace Jibbers.MapTools
                 author = author?.Trim(),
                 remixAuthors = remixAuthors?.Trim(),
                 remixIds = remixIds?.Trim(),
+                thumbnail = EncodeThumbnail(thumbnail),
                 camStartPosition = camStartPosition,
                 allowBackgroundMountains = allowBackgroundMountains,
                 scale = scale,
@@ -673,7 +740,7 @@ namespace Jibbers.MapTools
                 textureLibrary = textureLibrary.Count > 0 ? textureLibrary : null,
             };
 
-            var serializer = new JsonSerializer { EnableCompression = true };
+            var serializer = new JsonSerializer { EnableCompression = true, CompactText = true };
             serializer.Begin(true);
             map.Serialize(serializer);
             serializer.Close();
@@ -776,6 +843,25 @@ namespace Jibbers.MapTools
             if (bytes < 1024) return bytes + " B";
             if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("F1") + " KB";
             return (bytes / 1048576.0).ToString("F2") + " MB";
+        }
+
+        static string EncodeThumbnail(Texture2D texture)
+        {
+            if (texture == null) return "";
+            var scale = Mathf.Min(1f, Mathf.Min(ThumbnailWidth / (float) texture.width, ThumbnailHeight / (float) texture.height));
+            int w = Mathf.Max(1, Mathf.RoundToInt(texture.width * scale));
+            int h = Mathf.Max(1, Mathf.RoundToInt(texture.height * scale));
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var previous = RenderTexture.active;
+            Graphics.Blit(texture, rt);
+            RenderTexture.active = rt;
+            var readable = new Texture2D(w, h, TextureFormat.RGB24, false);
+            readable.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(rt);
+            var jpg = readable.EncodeToJPG(85);
+            if (Application.isPlaying) Destroy(readable); else DestroyImmediate(readable);
+            return Convert.ToBase64String(jpg);
         }
 
         static readonly HashSet<string> coreMaterialProperties = new HashSet<string> {
@@ -1153,6 +1239,14 @@ namespace Jibbers.MapTools
             author = map.author;
             remixAuthors = map.remixAuthors;
             remixIds = map.remixIds;
+#if UNITY_EDITOR
+            thumbnail = null;
+            if (!string.IsNullOrEmpty(map.thumbnail))
+            {
+                try { thumbnail = SaveThumbnailAsset(Convert.FromBase64String(map.thumbnail), map.id + "-thumbnail.jpg"); }
+                catch (FormatException) { }
+            }
+#endif
             camStartPosition = map.camStartPosition;
             allowBackgroundMountains = map.allowBackgroundMountains;
             scale = map.scale;
@@ -1163,6 +1257,53 @@ namespace Jibbers.MapTools
             sunAngle = map.sunAngle;
             chunks = importedChunks;
         }
+
+#if UNITY_EDITOR
+        public Texture2D CaptureThumbnail()
+        {
+            var source = SceneView.lastActiveSceneView != null ? SceneView.lastActiveSceneView.camera : null;
+            if (source == null)
+                return thumbnail;
+            var rig = new GameObject("[MapThumbnailCamera]") { hideFlags = HideFlags.HideAndDontSave };
+            var camera = rig.AddComponent<Camera>();
+            camera.CopyFrom(source);
+            camera.cameraType = CameraType.Game;
+            camera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
+            var rt = RenderTexture.GetTemporary(ThumbnailWidth, ThumbnailHeight, 24);
+            camera.targetTexture = rt;
+            camera.ResetAspect();
+            camera.Render();
+            var previous = RenderTexture.active;
+            RenderTexture.active = rt;
+            var capture = new Texture2D(ThumbnailWidth, ThumbnailHeight, TextureFormat.RGB24, false);
+            capture.ReadPixels(new Rect(0, 0, ThumbnailWidth, ThumbnailHeight), 0, 0);
+            RenderTexture.active = previous;
+            camera.targetTexture = null;
+            RenderTexture.ReleaseTemporary(rt);
+            DestroyImmediate(rig);
+            var png = capture.EncodeToPNG();
+            DestroyImmediate(capture);
+            var id = string.IsNullOrEmpty(idOverride) ? MapData.IdFromName(mapName) : idOverride;
+            return SaveThumbnailAsset(png, (id == "" ? "map" : id) + "-thumbnail.png");
+        }
+
+        Texture2D SaveThumbnailAsset(byte[] bytes, string fileName)
+        {
+            var scenePath = gameObject.scene.path;
+            var folder = string.IsNullOrEmpty(scenePath) ? "Assets" : Path.GetDirectoryName(scenePath).Replace('\\', '/');
+            var path = folder + "/" + fileName;
+            File.WriteAllBytes(path, bytes);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer
+                && (importer.npotScale != TextureImporterNPOTScale.None || importer.textureCompression != TextureImporterCompression.Uncompressed))
+            {
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+#endif
 
         public void AutoImport()
         {

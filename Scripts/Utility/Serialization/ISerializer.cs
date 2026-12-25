@@ -13,6 +13,7 @@ public interface ISerializer
 
     public string CurrentPath { get; }
     public int CurrentBlockCount { get; }
+    public int MaxReadableCount => int.MaxValue;
 
     public void Begin(params object[] parameters);
     public void Close();
@@ -30,6 +31,11 @@ public interface ISerializer
         => SerializeInt(id, IsReader ? defaultValue : value);
     public string SerializeOptionalString(string id, string value, string defaultValue = null)
         => SerializeString(id, IsReader ? defaultValue : value);
+    public float SerializeFiniteFloat(string id, float value)
+    {
+        var serialized = SerializeFloat(id, value);
+        return float.IsFinite(serialized) ? serialized : value;
+    }
 
     public byte[] SerializeBytes(string id, byte[] data);
     public void SerializeArray<T>(string id, ref T[] array, Func<string,T,T> func);
@@ -39,7 +45,7 @@ public interface ISerializer
     public void SerializeSerializableList<T>(string id, ref List<T> list, Func<T> factory, int maxCount = int.MaxValue) where T : ISerializable
     {
         int count = SerializeOptionalInt(id + "-count", list?.Count ?? 0);
-        count = Mathf.Clamp(count, 0, maxCount);
+        count = Mathf.Clamp(count, 0, Mathf.Min(maxCount, MaxReadableCount));
         if (IsReader)
             list = new List<T>(count);
 
@@ -66,7 +72,7 @@ public interface ISerializer
     public void SerializeOptionalSerializableArray<T>(string id, ref T[] array, Func<T> factory, int maxCount = int.MaxValue) where T : ISerializable
     {
         int count = SerializeOptionalInt(id + "-count", array?.Length ?? 0);
-        count = Mathf.Clamp(count, 0, maxCount);
+        count = Mathf.Clamp(count, 0, Mathf.Min(maxCount, MaxReadableCount));
         if (IsReader)
             array = count > 0 ? new T[count] : null;
         if (count == 0)
@@ -89,7 +95,7 @@ public interface ISerializer
         int count = 0;
         if (IsWriter)
             foreach (var b in array) if (b) count++;
-        count = SerializeOptionalInt(id + "-count", count);
+        count = Mathf.Min(SerializeOptionalInt(id + "-count", count), MaxReadableCount);
 
         if (IsWriter)
         {

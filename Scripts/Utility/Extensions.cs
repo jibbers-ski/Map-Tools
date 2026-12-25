@@ -37,14 +37,16 @@ namespace Jibbers.MapTools
             return bytes;
         }
 
-        public static void ImportHeightmapR16(this Terrain terrain, byte[] bytes, bool noBorder = false)
+        public static void ImportHeightmapR16(this Terrain terrain, byte[] bytes, bool noBorder = false, float[,] reusedHeights = null)
         {
             var data = terrain.terrainData;
 
             var unityRes = data.heightmapResolution;
             var rawRes = noBorder ? unityRes - 1 : unityRes;
 
-            var heights = new float[unityRes, unityRes];
+            var heights = reusedHeights ?? new float[unityRes, unityRes];
+            if (reusedHeights != null && bytes.Length < rawRes * rawRes * 2)
+                Array.Clear(heights, 0, heights.Length);
             var idx = 0;
 
             for (int y = 0; y < rawRes; y++) for (int x = 0; x < rawRes; x++)

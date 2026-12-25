@@ -52,7 +52,7 @@ MonoBehaviour:
     floatValue: 0
     boolValue: 0
     stringValue: black
-    optionsString: black, blue, red, green, pink, cyan, orange
+    optionsString: black, blue, red, green, pink, cyan, orange, christmas
   id: curve_tube_shallow
   forceUniformScale: 1
 --- !u!1 &612306270378379372

@@ -29,6 +29,7 @@ namespace Jibbers.MapTools
             var hoProp = property.FindPropertyRelative("heightOverrides");
             DrawHeightOverrideVector2(hoProp, "Start Height", 0, startXProp, startYProp);
             DrawHeightOverrideVector2(hoProp, "End Height",   1, endXProp,   endYProp);
+            EditorGUI.PropertyField(Row(), property.FindPropertyRelative("slopeRelative"), new GUIContent("slopeRelative"));
 
             EditorGUI.CurveField(Row(10), property.FindPropertyRelative("curve"),
                 MoreColors.Violet, new Rect(0, 0, 1, 1), new GUIContent("curve"));
@@ -78,7 +79,7 @@ namespace Jibbers.MapTools
         {
             float line = EditorGUIUtility.singleLineHeight;
             if (!property.isExpanded) return line;
-            return line + (23 * (line + Spacing)) + 90f;
+            return line + (24 * (line + Spacing)) + 90f;
         }
     }
 #endif
@@ -99,6 +100,7 @@ namespace Jibbers.MapTools
         [Space(20)]
         public float   width           = 20;
         public Vector2 heightOverrides = new Vector2(-1, -1);
+        public bool    slopeRelative;
 
         [Space(20)]
         public AnimationCurve curve         = AnimationCurve.Linear(0, 1, 1, 0);
@@ -128,6 +130,15 @@ namespace Jibbers.MapTools
         public EdgeBlendMode  edgeBlendMode           = EdgeBlendMode.All;
 
         [NonSerialized] public PreviewCache cache;
+
+        public Vector4 GroundProfile(bool atEnd, Func<int, int, float> heightAt)
+        {
+            var forward = new Vector2(endX - startX, endY - startY).normalized;
+            var side = new Vector2(forward.y, -forward.x) * (width * 0.5f);
+            var center = atEnd ? new Vector2(endX, endY) : new Vector2(startX, startY);
+            float At(Vector2 p) => heightAt(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y));
+            return new Vector4(At(center - side), At(center), At(center + side), 0);
+        }
 
         public class PreviewCache
         {

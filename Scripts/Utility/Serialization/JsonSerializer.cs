@@ -1,7 +1,11 @@
 using System;
+using System.Buffers;
+using System.Buffers.Text;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using Newtonsoft.Json;
@@ -11,13 +15,79 @@ using System.Linq;
 public class JsonSerializer : ISerializer
 {
 
+    class Base64RangeStream : Stream
+    {
+        readonly Stream source;
+        byte[] encoded = ArrayPool<byte>.Shared.Rent(EncodedPieceBytes);
+        byte[] decoded = ArrayPool<byte>.Shared.Rent(EncodedPieceBytes / 4 * 3);
+        long remainingEncoded;
+        int decodedStart;
+        int decodedEnd;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public Base64RangeStream(Stream source, long offset, long length)
+        {
+            this.source = source;
+            source.Position = offset;
+            remainingEncoded = length;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (decodedStart == decodedEnd)
+            {
+                if (remainingEncoded == 0)
+                    return 0;
+                int pieceLength = (int) Math.Min(remainingEncoded, EncodedPieceBytes);
+                ReadFully(source, encoded, 0, pieceLength);
+                remainingEncoded -= pieceLength;
+                if (!TryDecodeBase64(encoded.AsSpan(0, pieceLength), decoded, remainingEncoded == 0, out decodedEnd))
+                    throw new InvalidDataException("The text is not base64");
+                decodedStart = 0;
+            }
+            int copied = Math.Min(count, decodedEnd - decodedStart);
+            Buffer.BlockCopy(decoded, decodedStart, buffer, offset, copied);
+            decodedStart += copied;
+            return copied;
+        }
+
+        public override void Flush() {}
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (encoded != null)
+            {
+                ArrayPool<byte>.Shared.Return(encoded);
+                ArrayPool<byte>.Shared.Return(decoded);
+                encoded = decoded = null;
+                source.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
     public static bool EnableLog;
     const bool LogWarnings = false;
+    const int ScanPieceBytes = 1 << 20;
+    const int EncodedPieceBytes = 1 << 16;
+    const byte Quote = (byte) '"';
+    const byte Backslash = (byte) '\\';
 
     public bool EnableCompression;
+    public bool CompactText;
+
+    public float BlobProgress => blobChars == 0 ? 1 : (float) Interlocked.Read(ref decodedBlobChars) / blobChars;
 
     public bool IsReader => !isWriting;
-    public object Data => mainObject.ToString(Formatting.Indented);
+    public object Data => mainObject.ToString(CompactText ? Formatting.None : Formatting.Indented);
 
     public string CurrentPath => CurrentObject?.Path ?? "null";
     public int CurrentBlockCount => CurrentObject.Properties().Count();
@@ -31,17 +101,27 @@ public class JsonSerializer : ISerializer
     const int ParallelDecodeMinChars = 512;
     private Dictionary<string, Task<byte[]>> decodeTasks;
 
+    private Func<Stream> blobSource;
+    private Stream scannedSource;
+    private string blobMarker;
+    private List<(long offset, int length, Task<byte[]> task)> blobs;
+    private long blobChars;
+    private long decodedBlobChars;
+
     public void Begin(params object[] parameters)
     {
         if (parameters.Length > 0)
             isWriting = (bool)parameters[0];
 
-        if (parameters.Length > 1 && parameters[1] is string s)
+        if (parameters.Length > 1 && parameters[1] is string or TextReader or Func<Stream>)
         {
             try
             {
-                mainObject = JObject.Parse(s);
-                if (!isWriting)
+                if (parameters[1] is Func<Stream> openSource)
+                    LoadLeavingBlobsInSource(openSource);
+                else
+                    mainObject = parameters[1] is string text ? JObject.Parse(text) : JObject.Load(new JsonTextReader((TextReader)parameters[1]));
+                if (!isWriting && blobs == null)
                     StartParallelDecode();
             }
             catch (JsonException e)
@@ -58,6 +138,108 @@ public class JsonSerializer : ISerializer
     {
         blockStack.Clear();
         decodeTasks = null;
+        scannedSource?.Dispose();
+        scannedSource = null;
+        blobs = null;
+    }
+
+    private void LoadLeavingBlobsInSource(Func<Stream> openSource)
+    {
+        blobSource = openSource;
+        blobMarker = Guid.NewGuid().ToString("N") + ":";
+        blobs = new List<(long offset, int length, Task<byte[]> task)>();
+        scannedSource = openSource();
+        var skeleton = new MemoryStream();
+        var piece = ArrayPool<byte>.Shared.Rent(ScanPieceBytes);
+        try
+        {
+            bool inString = false, escaped = false, isValue = false, cut = false;
+            byte lastSignificant = 0;
+            long pieceOffset = 0, stringStart = 0, skeletonStringStart = 0;
+            for (int read; (read = scannedSource.Read(piece, 0, ScanPieceBytes)) > 0; pieceOffset += read)
+                for (int position = 0; position < read;)
+                {
+                    if (!inString)
+                    {
+                        int quote = piece.AsSpan(position, read - position).IndexOf(Quote);
+                        int runEnd = quote < 0 ? read : position + quote;
+                        for (int i = runEnd - 1; i >= position; --i)
+                            if (piece[i] > ' ')
+                            {
+                                lastSignificant = piece[i];
+                                break;
+                            }
+                        inString = quote >= 0;
+                        int copied = runEnd - position + (inString ? 1 : 0);
+                        skeleton.Write(piece, position, copied);
+                        position += copied;
+                        isValue = lastSignificant == (byte) ':';
+                        cut = false;
+                        stringStart = pieceOffset + position;
+                        skeletonStringStart = skeleton.Length;
+                        continue;
+                    }
+
+                    int end = position + (escaped ? 1 : 0);
+                    bool closed = false;
+                    while (end < read && !closed)
+                    {
+                        int stop = piece.AsSpan(end, read - end).IndexOfAny(Quote, Backslash);
+                        end = stop < 0 ? read : end + stop;
+                        if (end < read && piece[end] == Backslash)
+                            end += 2;
+                        else
+                            closed = end < read;
+                    }
+                    escaped = end > read;
+                    end = Math.Min(end, read);
+
+                    if (!cut && isValue && pieceOffset + end - stringStart >= ParallelDecodeMinChars)
+                    {
+                        cut = true;
+                        skeleton.SetLength(skeletonStringStart);
+                    }
+                    if (!cut)
+                        skeleton.Write(piece, position, end - position);
+                    position = end;
+                    if (!closed)
+                        continue;
+
+                    if (cut)
+                    {
+                        long offset = stringStart;
+                        int length = (int) (pieceOffset + end - stringStart);
+                        var marker = Encoding.ASCII.GetBytes(blobMarker + blobs.Count);
+                        skeleton.Write(marker, 0, marker.Length);
+                        blobChars += length;
+                        blobs.Add((offset, length, Task.Run(() =>
+                        {
+                            var decoded = DecodeBlob(openSource, offset, length);
+                            Interlocked.Add(ref decodedBlobChars, length);
+                            return decoded;
+                        })));
+                    }
+                    skeleton.WriteByte(Quote);
+                    ++position;
+                    inString = false;
+                    lastSignificant = Quote;
+                }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(piece);
+        }
+        skeleton.Position = 0;
+        mainObject = JObject.Load(new JsonTextReader(new StreamReader(skeleton)));
+    }
+
+    private bool TryGetBlob(JToken token, out (long offset, int length, Task<byte[]> task) blob)
+    {
+        blob = default;
+        if (blobs == null || token is not JValue { Value: string text } || !text.StartsWith(blobMarker, StringComparison.Ordinal))
+            return false;
+        blob = blobs[int.Parse(text.Substring(blobMarker.Length))];
+        return true;
     }
 
     private void StartParallelDecode()
@@ -91,6 +273,75 @@ public class JsonSerializer : ISerializer
             return output.ToArray();
         }
         return bytes;
+    }
+
+    private static byte[] DecodeBlob(Func<Stream> openSource, long offset, int length)
+    {
+        try
+        {
+            var source = openSource();
+            Stream decoded = null;
+            try
+            {
+                var ends = new byte[16];
+                var plain = new byte[12];
+                source.Position = offset;
+                ReadFully(source, ends, 0, 8);
+                source.Position = offset + length - 8;
+                ReadFully(source, ends, 8, 8);
+                if (length % 4 != 0
+                    || !TryDecodeBase64(ends.AsSpan(0, 8), plain, false, out _)
+                    || !TryDecodeBase64(ends.AsSpan(8, 8), plain.AsSpan(6), true, out int tailBytes))
+                    throw new InvalidDataException("The text is not base64");
+
+                bool gzip = plain[0] == 0x1F && plain[1] == 0x8B;
+                int size = gzip ? BitConverter.ToInt32(plain, 2 + tailBytes) : length / 4 * 3 - (6 - tailBytes);
+                var result = new byte[size];
+                decoded = new Base64RangeStream(source, offset, length);
+                if (gzip)
+                    decoded = new GZipStream(decoded, CompressionMode.Decompress);
+                ReadFully(decoded, result, 0, size);
+                if (decoded.Read(plain, 0, 1) != 0)
+                    throw new InvalidDataException("The data is longer than its gzip trailer says");
+                return result;
+            }
+            finally
+            {
+                (decoded ?? source).Dispose();
+            }
+        }
+        catch
+        {
+            try { return DecodeBlob(ReadText(openSource, offset, length)); }
+            catch { return null; }
+        }
+    }
+
+    private static string ReadText(Func<Stream> openSource, long offset, int length)
+    {
+        using var source = openSource();
+        source.Position = offset;
+        var bytes = new byte[length];
+        ReadFully(source, bytes, 0, length);
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private static void ReadFully(Stream stream, byte[] buffer, int offset, int count)
+    {
+        while (count > 0)
+        {
+            int read = stream.Read(buffer, offset, count);
+            if (read <= 0)
+                throw new EndOfStreamException();
+            offset += read;
+            count -= read;
+        }
+    }
+
+    private static bool TryDecodeBase64(ReadOnlySpan<byte> utf8, Span<byte> bytes, bool isFinalBlock, out int written)
+    {
+        var status = Base64.DecodeFromUtf8(utf8, bytes, out int consumed, out written, isFinalBlock);
+        return consumed == utf8.Length && (status == OperationStatus.Done || status == OperationStatus.NeedMoreData && !isFinalBlock);
     }
 
     public void EnterBlock(string id)
@@ -274,6 +525,9 @@ public class JsonSerializer : ISerializer
         }
         else
         {
+            if (CurrentObject.TryGetValue(id, out JToken blobToken) && TryGetBlob(blobToken, out var blob))
+                return blob.task.Result;
+
             if (TryGet(id, out string base64))
             {
                 if (string.IsNullOrEmpty(base64))
@@ -387,6 +641,9 @@ public class JsonSerializer : ISerializer
         {
             try
             {
+                if (TryGetBlob(token, out var blob))
+                    token = new JValue(JsonConvert.DeserializeObject<string>("\"" + ReadText(blobSource, blob.offset, blob.length) + "\""));
+
                 if(strongTyped && ((JValue)token).Value is not T)
                 {
                     if(EnableLog) Debug.Log(" => Strong Type Fail: " + ((JValue)token).Value.GetType().ToString());

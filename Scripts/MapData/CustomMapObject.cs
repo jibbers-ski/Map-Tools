@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Jibbers.MapTools
@@ -23,6 +24,7 @@ namespace Jibbers.MapTools
     public class CustomMapObject : MonoBehaviour
     {
         public SurfaceType surfaceType;
+        public SurfaceMaterial material;
 
         [Header("Jib Settings")]
         public bool canStabilize = true;
@@ -54,17 +56,35 @@ namespace Jibbers.MapTools
     }
 
 #if UNITY_EDITOR
-    [UnityEditor.CustomEditor(typeof(CustomMapObject))]
+    [UnityEditor.CustomEditor(typeof(CustomMapObject)), UnityEditor.CanEditMultipleObjects]
     public class CustomMapObjectEditor : UnityEditor.Editor
     {
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            var obj = (CustomMapObject) target;
 
-            UnityEditor.EditorGUILayout.PropertyField(serializedObject.FindProperty("surfaceType"));
+            var surfaceType = serializedObject.FindProperty("surfaceType");
+            UnityEditor.EditorGUILayout.PropertyField(surfaceType);
+            if (!surfaceType.hasMultipleDifferentValues && surfaceType.intValue != (int) SurfaceType.Snow)
+            {
+                var materialProp = serializedObject.FindProperty("material");
+                var materialLabel = new GUIContent("Material", "What the object is made of. Only affects the sounds of riding, tapping and hitting it.");
+                if (surfaceType.intValue == (int) SurfaceType.Jib)
+                {
+                    var allowed = Enum.GetValues(typeof(SurfaceMaterial)).Cast<SurfaceMaterial>().Where(m => m.AllowedOnJibs()).ToArray();
+                    int current = Mathf.Max(0, Array.IndexOf(allowed, (SurfaceMaterial) materialProp.intValue));
+                    UnityEditor.EditorGUI.BeginChangeCheck();
+                    UnityEditor.EditorGUI.showMixedValue = materialProp.hasMultipleDifferentValues;
+                    int picked = UnityEditor.EditorGUILayout.Popup(materialLabel, current, allowed.Select(m => UnityEditor.ObjectNames.NicifyVariableName(m.ToString())).ToArray());
+                    UnityEditor.EditorGUI.showMixedValue = false;
+                    if (UnityEditor.EditorGUI.EndChangeCheck())
+                        materialProp.enumValueIndex = (int) allowed[picked];
+                }
+                else
+                    UnityEditor.EditorGUILayout.PropertyField(materialProp, materialLabel);
+            }
 
-            if (obj.surfaceType == SurfaceType.Jib)
+            if (surfaceType.hasMultipleDifferentValues || surfaceType.intValue == (int) SurfaceType.Jib)
             {
                 UnityEditor.EditorGUILayout.Space(4);
                 UnityEditor.EditorGUILayout.PropertyField(serializedObject.FindProperty("canStabilize"), new GUIContent("Can Stabilize", "The stabilizer aligns the skier to the intended frame while riding this jib."));
@@ -76,8 +96,9 @@ namespace Jibbers.MapTools
 
             UnityEditor.EditorGUILayout.PropertyField(serializedObject.FindProperty("disableDistanceCulling"));
 
-            UnityEditor.EditorGUILayout.PropertyField(serializedObject.FindProperty("timedVisibility"));
-            if (obj.timedVisibility)
+            var timedVisibility = serializedObject.FindProperty("timedVisibility");
+            UnityEditor.EditorGUILayout.PropertyField(timedVisibility);
+            if (timedVisibility.hasMultipleDifferentValues || timedVisibility.boolValue)
             {
                 HourField(serializedObject.FindProperty("visibleFromHour"), "Show From");
                 HourField(serializedObject.FindProperty("visibleUntilHour"), "Show Until");
@@ -88,8 +109,12 @@ namespace Jibbers.MapTools
 
         static void HourField(UnityEditor.SerializedProperty prop, string label)
         {
-            float v = UnityEditor.EditorGUILayout.Slider(new GUIContent($"{label} ({FormatHour(prop.floatValue)})"), prop.floatValue, 0f, 24f);
-            prop.floatValue = Mathf.Round(v * 12f) / 12f;
+            UnityEditor.EditorGUI.showMixedValue = prop.hasMultipleDifferentValues;
+            UnityEditor.EditorGUI.BeginChangeCheck();
+            float v = UnityEditor.EditorGUILayout.Slider(new GUIContent(prop.hasMultipleDifferentValues ? label : $"{label} ({FormatHour(prop.floatValue)})"), prop.floatValue, 0f, 24f);
+            if (UnityEditor.EditorGUI.EndChangeCheck())
+                prop.floatValue = Mathf.Round(v * 12f) / 12f;
+            UnityEditor.EditorGUI.showMixedValue = false;
         }
 
         static string FormatHour(float hours)
@@ -203,6 +228,7 @@ namespace Jibbers.MapTools
         public Vector3 localScale;
 
         public CustomMapObjectMaterialData[] materials;
+        public string[] materialRefs;
 
         public int lodGroupIndex = -1;
         public int lodIndex = 0;
@@ -215,14 +241,24 @@ namespace Jibbers.MapTools
         {
             meshRef       = serializer.SerializeString("mesh", meshRef ?? "");
             localPosition = serializer.SerializeVector3("local-position", localPosition);
-            localRotation = serializer.SerializeVector3("local-rotation", localRotation);
+            localRotation = serializer.SerializeOptionalVector3("local-rotation", localRotation);
             localScale    = serializer.SerializeVector3("local-scale", localScale);
 
-            serializer.SerializeSerializableArray("materials", ref materials, () => new CustomMapObjectMaterialData());
+            if (serializer.IsReader || materialRefs == null)
+                serializer.SerializeSerializableArray("materials", ref materials, () => new CustomMapObjectMaterialData());
+            if (serializer.IsReader || materialRefs != null)
+                serializer.SerializeArray("material-refs", ref materialRefs, (eId, value) => serializer.SerializeString(eId, value ?? ""));
 
-            lodGroupIndex     = serializer.SerializeInt("lod-group-index", lodGroupIndex);
-            lodIndex          = serializer.SerializeInt("lod-index", lodIndex);
-            shadowCastingMode = serializer.SerializeInt("shadow-casting-mode", shadowCastingMode);
+            lodGroupIndex     = serializer.SerializeOptionalInt("lod-group-index", lodGroupIndex, -1);
+            lodIndex          = serializer.SerializeOptionalInt("lod-index", lodIndex);
+            shadowCastingMode = serializer.SerializeOptionalInt("shadow-casting-mode", shadowCastingMode, 1);
+        }
+
+        public void ResolveMaterials(Dictionary<string, CustomMapObjectMaterialData> library)
+        {
+            if (materialRefs == null || materialRefs.Length == 0)
+                return;
+            materials = materialRefs.Select(key => library != null && library.TryGetValue(key, out var material) ? material : new CustomMapObjectMaterialData()).ToArray();
         }
 
     }
@@ -301,6 +337,7 @@ namespace Jibbers.MapTools
     {
 
         public SurfaceType surfaceType;
+        public SurfaceMaterial material;
 
         public bool canStabilize = true;
         public bool canRotate = true;
@@ -327,18 +364,19 @@ namespace Jibbers.MapTools
         public void Serialize(ISerializer serializer)
         {
             surfaceType = (SurfaceType) serializer.SerializeInt("surface-type", (int) surfaceType);
+            material    = (SurfaceMaterial) serializer.SerializeOptionalInt("material", (int) material);
 
             if (surfaceType == SurfaceType.Jib)
             {
-                canStabilize     = serializer.SerializeBool("can-stabilize", canStabilize);
-                canRotate        = serializer.SerializeBool("can-rotate", canRotate);
-                canMagnetize     = serializer.SerializeBool("can-magnetize", canMagnetize);
-                intendedUpMethod = (IntendedUpMethod) serializer.SerializeInt("intended-up-method", (int) intendedUpMethod);
+                canStabilize     = serializer.SerializeOptionalBool("can-stabilize", canStabilize, true);
+                canRotate        = serializer.SerializeOptionalBool("can-rotate", canRotate, true);
+                canMagnetize     = serializer.SerializeOptionalBool("can-magnetize", canMagnetize, true);
+                intendedUpMethod = (IntendedUpMethod) serializer.SerializeOptionalInt("intended-up-method", (int) intendedUpMethod);
             }
 
-            disableDistanceCulling = serializer.SerializeBool("disable-distance-culling", disableDistanceCulling);
+            disableDistanceCulling = serializer.SerializeOptionalBool("disable-distance-culling", disableDistanceCulling);
 
-            timedVisibility = serializer.SerializeBool("timed-visibility", timedVisibility);
+            timedVisibility = serializer.SerializeOptionalBool("timed-visibility", timedVisibility);
             if (timedVisibility)
             {
                 visibleFromHour  = serializer.SerializeFloat("visible-from-hour", visibleFromHour);
@@ -346,13 +384,16 @@ namespace Jibbers.MapTools
             }
 
             position = serializer.SerializeVector3("position", position);
-            rotation = serializer.SerializeVector3("rotation", rotation);
+            rotation = serializer.SerializeOptionalVector3("rotation", rotation);
             scale    = serializer.SerializeVector3("scale", scale);
 
             serializer.SerializeSerializableArray("parts", ref parts, () => new CustomMapObjectPartData());
-            serializer.SerializeSerializableArray("colliders", ref colliders, () => new ColliderData());
-            serializer.SerializeSerializableArray("lod-groups", ref lodGroups, () => new LODGroupData());
-            serializer.SerializeSerializableArray("lights", ref lights, () => new LightData());
+            if (serializer.IsReader || colliders?.Length > 0)
+                serializer.SerializeSerializableArray("colliders", ref colliders, () => new ColliderData());
+            if (serializer.IsReader || lodGroups?.Length > 0)
+                serializer.SerializeSerializableArray("lod-groups", ref lodGroups, () => new LODGroupData());
+            if (serializer.IsReader || lights?.Length > 0)
+                serializer.SerializeSerializableArray("lights", ref lights, () => new LightData());
         }
 
     }

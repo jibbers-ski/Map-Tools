@@ -6,7 +6,7 @@ namespace Jibbers.MapTools
 {
 
 #if UNITY_EDITOR && !JIBBERS_MAPTOOLS_INTERNAL
-    [UnityEditor.CustomEditor(typeof(MapObject))]
+    [UnityEditor.CustomEditor(typeof(MapObject)), UnityEditor.CanEditMultipleObjects]
     public class MapObjectEditor : UnityEditor.Editor
     {
         public override void OnInspectorGUI()
@@ -17,7 +17,11 @@ namespace Jibbers.MapTools
             if (paramsProp != null)
             {
                 UnityEditor.EditorGUILayout.LabelField("Parameters", UnityEditor.EditorStyles.boldLabel);
-                if (paramsProp.arraySize == 0)
+                if (serializedObject.FindProperty("id").hasMultipleDifferentValues)
+                {
+                    UnityEditor.EditorGUILayout.HelpBox("Parameters can only be edited together on objects of the same type.", UnityEditor.MessageType.Info);
+                }
+                else if (paramsProp.arraySize == 0)
                 {
                     UnityEditor.EditorGUILayout.LabelField("(none)", UnityEditor.EditorStyles.miniLabel);
                 }
@@ -43,11 +47,6 @@ namespace Jibbers.MapTools
         [HideInInspector]
 #endif
         public string id;
-
-#if !JIBBERS_MAPTOOLS_INTERNAL
-        [HideInInspector]
-#endif
-        public bool forceUniformScale;
 
 #if UNITY_EDITOR
     void OnValidate()
@@ -76,7 +75,7 @@ namespace Jibbers.MapTools
             id = mapObject.id;
             position = mapObject.transform.position;
             rotation = mapObject.transform.rotation.eulerAngles;
-            scale = mapObject.transform.localScale;
+            scale = mapObject.transform.lossyScale;
 
             parameters = new();
             foreach(var parameter in mapObject.parameters)
